@@ -1,0 +1,62 @@
+{
+  "bsonType": "object",
+  "required": [
+    "owner_id",
+    "player_id"
+  ],
+  "permission": {
+    "read": "doc.owner_id == auth.uid",
+    "create": false,
+    "update": false,
+    "delete": false
+  },
+  "properties": {
+    "owner_id": {
+      "bsonType": "string",
+      "foreignKey": "uni-id-users._id",
+      "forceDefaultValue": {
+        "$env": "uid"
+      }
+    },
+    "created_at": {
+      "bsonType": "timestamp",
+      "defaultValue": {
+        "$env": "now"
+      }
+    },
+    "updated_at": {
+      "bsonType": "timestamp",
+      "defaultValue": {
+        "$env": "now"
+      }
+    },
+    "player_id": {
+      "bsonType": "string",
+      "foreignKey": "mahjong_players._id"
+    },
+    "total_rounds": {
+      "bsonType": "int"
+    },
+    "wins": {
+      "bsonType": "int"
+    },
+    "first_places": {
+      "bsonType": "int"
+    },
+    "self_draws": {
+      "bsonType": "int"
+    },
+    "discards": {
+      "bsonType": "int"
+    },
+    "total_score": {
+      "bsonType": "int"
+    },
+    "current_streak": {
+      "bsonType": "int"
+    },
+    "best_streak": {
+      "bsonType": "int"
+    }
+  }
+}

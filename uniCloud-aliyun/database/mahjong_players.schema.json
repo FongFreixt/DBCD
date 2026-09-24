@@ -1,0 +1,40 @@
+{
+  "bsonType": "object",
+  "required": [
+    "owner_id",
+    "nickname"
+  ],
+  "permission": {
+    "read": "doc.owner_id == auth.uid",
+    "create": true,
+    "update": "doc.owner_id == auth.uid",
+    "delete": "doc.owner_id == auth.uid"
+  },
+  "properties": {
+    "owner_id": {
+      "bsonType": "string",
+      "foreignKey": "uni-id-users._id",
+      "forceDefaultValue": {
+        "$env": "uid"
+      }
+    },
+    "created_at": {
+      "bsonType": "timestamp",
+      "defaultValue": {
+        "$env": "now"
+      }
+    },
+    "updated_at": {
+      "bsonType": "timestamp",
+      "defaultValue": {
+        "$env": "now"
+      }
+    },
+    "nickname": {
+      "bsonType": "string"
+    },
+    "avatar_url": {
+      "bsonType": "string"
+    }
+  }
+}

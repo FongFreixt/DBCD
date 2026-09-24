@@ -1,0 +1,65 @@
+{
+  "bsonType": "object",
+  "required": [
+    "owner_id",
+    "game_id",
+    "round_id",
+    "player_id",
+    "situation",
+    "candidates",
+    "source"
+  ],
+  "permission": {
+    "read": "doc.owner_id == auth.uid || auth.uid in get(`database.mahjong_games.${doc.game_id}`).participant_ids",
+    "create": true,
+    "update": "doc.owner_id == auth.uid",
+    "delete": "doc.owner_id == auth.uid"
+  },
+  "properties": {
+    "owner_id": {
+      "bsonType": "string",
+      "foreignKey": "uni-id-users._id",
+      "forceDefaultValue": {
+        "$env": "uid"
+      }
+    },
+    "created_at": {
+      "bsonType": "timestamp",
+      "defaultValue": {
+        "$env": "now"
+      }
+    },
+    "updated_at": {
+      "bsonType": "timestamp",
+      "defaultValue": {
+        "$env": "now"
+      }
+    },
+    "game_id": {
+      "bsonType": "string",
+      "foreignKey": "mahjong_games._id"
+    },
+    "round_id": {
+      "bsonType": "string",
+      "foreignKey": "mahjong_rounds._id"
+    },
+    "player_id": {
+      "bsonType": "string",
+      "foreignKey": "mahjong_players._id"
+    },
+    "situation": {
+      "bsonType": "object"
+    },
+    "candidates": {
+      "bsonType": "array",
+      "arrayType": "object"
+    },
+    "source": {
+      "bsonType": "string",
+      "enum": [
+        "local",
+        "ai"
+      ]
+    }
+  }
+}

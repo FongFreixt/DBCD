@@ -1,0 +1,70 @@
+{
+  "bsonType": "object",
+  "required": [
+    "owner_id",
+    "game_id",
+    "round_id",
+    "player_id",
+    "auto_score",
+    "adjustment",
+    "final_score"
+  ],
+  "permission": {
+    "read": "doc.owner_id == auth.uid || auth.uid in get(`database.mahjong_games.${doc.game_id}`).participant_ids",
+    "create": false,
+    "update": false,
+    "delete": false
+  },
+  "properties": {
+    "owner_id": {
+      "bsonType": "string",
+      "foreignKey": "uni-id-users._id",
+      "forceDefaultValue": {
+        "$env": "uid"
+      }
+    },
+    "created_at": {
+      "bsonType": "timestamp",
+      "defaultValue": {
+        "$env": "now"
+      }
+    },
+    "updated_at": {
+      "bsonType": "timestamp",
+      "defaultValue": {
+        "$env": "now"
+      }
+    },
+    "game_id": {
+      "bsonType": "string",
+      "foreignKey": "mahjong_games._id"
+    },
+    "round_id": {
+      "bsonType": "string",
+      "foreignKey": "mahjong_rounds._id"
+    },
+    "player_id": {
+      "bsonType": "string",
+      "foreignKey": "mahjong_players._id"
+    },
+    "win_type": {
+      "bsonType": "string"
+    },
+    "fan_types": {
+      "bsonType": "array",
+      "arrayType": "string"
+    },
+    "auto_score": {
+      "bsonType": "int"
+    },
+    "adjustment": {
+      "bsonType": "int"
+    },
+    "final_score": {
+      "bsonType": "int"
+    },
+    "request_id": {
+      "bsonType": "string"
+    }
+  }
+}
