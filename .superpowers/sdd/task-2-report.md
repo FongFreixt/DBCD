@@ -14,7 +14,7 @@
 
 ## Commit
 
-Pending.
+`5c155cb9a49dea9e73c16febaca4871203670afa` — `feat: add Sichuan tile validation`.
 
 ## Concerns
 
