@@ -1,0 +1,37 @@
+{
+  "pages": [
+    {
+      "path": "pages/table/index",
+      "style": { "navigationBarTitleText": "牌桌" }
+    },
+    {
+      "path": "pages/games/index",
+      "style": { "navigationBarTitleText": "牌局" }
+    },
+    {
+      "path": "pages/stats/index",
+      "style": { "navigationBarTitleText": "统计" }
+    },
+    {
+      "path": "pages/profile/index",
+      "style": { "navigationBarTitleText": "我的" }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarBackgroundColor": "#f5f7f5",
+    "backgroundColor": "#f5f7f5"
+  },
+  "tabBar": {
+    "color": "#737b74",
+    "selectedColor": "#218653",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/table/index", "text": "牌桌" },
+      { "pagePath": "pages/games/index", "text": "牌局" },
+      { "pagePath": "pages/stats/index", "text": "统计" },
+      { "pagePath": "pages/profile/index", "text": "我的" }
+    ]
+  }
+}
