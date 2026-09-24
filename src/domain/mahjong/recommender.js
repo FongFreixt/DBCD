@@ -40,7 +40,8 @@ export function recommendDiscards({ hand, missingSuit, visibleTiles, opponentMis
     const activeOpponents = opponentMissingSuits.filter((suit) => suit !== tile[1]).length
     const risk = Math.min(40, Math.max(0, turn - 1) * activeOpponents * 2)
     const missing = tile[1] === missingSuit
-    const protectedMeld = completesMeld(tile, handCounts)
+    const protectedMeld = completesMeld(tile, handCounts) &&
+      !completesMeld(tile, countTiles(remainingHand))
     const isolatedTerminal = isIsolatedTerminal(tile, handCounts)
     const distanceGain = currentDistance - distance
 

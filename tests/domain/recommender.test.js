@@ -107,4 +107,19 @@ describe('recommendDiscards', () => {
       first.effectiveCount * 12 + first.remainingCount * 3 - 25,
     )
   })
+
+  it('does not penalize a duplicate discard when the complete meld survives', () => {
+    const duplicateHand = ['1w', '2w', '2w', '3w']
+    const result = recommendDiscards({
+      hand: duplicateHand, missingSuit: 's', visibleTiles: [],
+      opponentMissingSuits: ['w', 't', 's'], turn: 1,
+    })
+    const duplicate = result.find(({ tile }) => tile === '2w')
+
+    expect(duplicate.score).toBe(
+      (analyzeHand(duplicateHand).distance - duplicate.distance) * 120 +
+      duplicate.effectiveCount * 12 + duplicate.remainingCount * 3,
+    )
+    expect(duplicate.reasons).not.toContain('拆出完整顺子或刻子')
+  })
 })
