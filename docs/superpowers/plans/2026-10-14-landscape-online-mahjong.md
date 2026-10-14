@@ -23,7 +23,7 @@
 
 | Unit | Files | Responsibility |
 | --- | --- | --- |
-| Room rules | `uniCloud-alipay/cloudfunctions/mahjong-room/engine.js`, `tiles.js`, `hand-scoring.js`, `scoring.js`, `tests/cloud/mahjong-room-engine.test.js` | 108 张牌、定缺、轮流摸打、响应仲裁、结束与计分事件；纯函数，不读数据库 |
+| Room rules | `uniCloud-alipay/cloudfunctions/mahjong-room/engine.js`, `hand-scoring.js`, `scoring.js`, `tests/cloud/mahjong-room-engine.test.js` | 108 张牌、定缺、轮流摸打、响应仲裁、结束与计分事件；纯函数，不读数据库 |
 | Room persistence | `uniCloud-alipay/cloudfunctions/mahjong-room/index.obj.js`, `auth.js`, `tests/cloud/mahjong-room.test.js` | UID 验证、建房入座、原子动作、截止时间推进、视图裁剪与幂等 |
 | Schema | `uniCloud-alipay/database/mahjong_rooms.schema.json`, `mahjong_room_events.schema.json`, `mahjong_room_members.schema.json`, 对应 `.index.json` | 客户端对私有文档全部无直接读写权限 |
 | Client adapter | `src/features/rooms/room-api.js`, `room-session.js`, `tests/features/room-session.test.js` | 云对象调用、轮询、重连、事件序号去重 |
@@ -65,7 +65,7 @@
 
 ## Task 2: 出牌、碰杠胡及血战结算
 
-**Files:** Modify `uniCloud-alipay/cloudfunctions/mahjong-room/engine.js`; create `tiles.js`, `hand-scoring.js`, `scoring.js` in that same cloud-object directory from the current `mahjong-game` versions using a deterministic sync script `scripts/sync-room-rules.mjs`; modify `tests/cloud/mahjong-room-engine.test.js`; add `tests/cloud/mahjong-room-scoring-parity.test.js`.
+**Files:** Modify `uniCloud-alipay/cloudfunctions/mahjong-room/engine.js`; create `hand-scoring.js` and `scoring.js` in that same cloud-object directory from the current `mahjong-game` versions using a deterministic sync script `scripts/sync-room-rules.mjs`; modify `tests/cloud/mahjong-room-engine.test.js`; add `tests/cloud/mahjong-room-scoring-parity.test.js`.
 
 **Interfaces:** `applyAction(state, uid, { type, tile?, suit? }, now)` returns `{ state, events }`; it never accepts a client-supplied hand, fan or score. `events` uses `{ sequence, type, actorUid, tile?, at }` plus server-only scoring data not sent in a public view.
 
@@ -78,7 +78,7 @@
   ```
 
 - [ ] **Step 2: Run** `npx vitest run tests/cloud/mahjong-room-engine.test.js tests/cloud/mahjong-room-scoring-parity.test.js`; expected FAIL on missing transitions.
-- [ ] **Step 3: Implement** one transition per action with an explicit phase table (`select_suit`, `discard`, `self_action`, `claim`, `finished`). Reuse existing cloud `tiles.js`/`hand-scoring.js`/`scoring.js` through mechanically synchronized local copies, with a parity test comparing exports and outcomes. Resolve all legal claim responses together: all wins first, then permitted kong/pung by seat priority, then next draw. Append settlement events and call the existing unlimited scoring function; serialize BigInt scores as decimal strings.
+- [ ] **Step 3: Implement** one transition per action with an explicit phase table (`select_suit`, `discard`, `self_action`, `claim`, `finished`). Reuse existing cloud `hand-scoring.js`/`scoring.js` through mechanically synchronized local copies, with a parity test comparing exports and outcomes. Resolve all legal claim responses together: all wins first, then permitted kong/pung by seat priority, then next draw. Append settlement events and call the existing unlimited scoring function; serialize BigInt scores as decimal strings.
 - [ ] **Step 4: Run** focused tests plus `npx vitest run tests/domain/bot-game.test.js tests/domain/scoring.test.js`; expected PASS without changing existing rule outcomes.
 - [ ] **Step 5: Commit** only engine, synced rules/script and tests (`feat: apply server-authoritative blood-battle rules`).
 
