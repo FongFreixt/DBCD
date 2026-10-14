@@ -82,9 +82,13 @@ function finish(state, now, wallDraw = false) {
   state.phase = 'finished'; state.pending = null; state.deadlineAt = null; state.finishedAt = now
   score(state)
 }
-function setTurnPhase(state) {
+function setDecisionPhase(state, phase, now) {
+  state.phase = phase
+  state.deadlineAt = now + 10000
+}
+function setTurnPhase(state, now) {
   const player = state.players[state.current]
-  state.phase = pattern(player, null, selfContext(state)) || (state.wall.length && selfKongs(player).length) ? 'self_action' : 'discard'
+  setDecisionPhase(state, pattern(player, null, selfContext(state)) || (state.wall.length && selfKongs(player).length) ? 'self_action' : 'discard', now)
 }
 function draw(state, now) {
   if (!state.wall.length) { finish(state, now, true); return }
@@ -92,7 +96,7 @@ function draw(state, now) {
   // Never put a drawn tile in a public event.
   emit(state, 'draw', state.players[state.current].uid, now)
   state.lastDiscard = null
-  setTurnPhase(state)
+  setTurnPhase(state, now)
 }
 function advance(state, from, now) {
   state.pending = null; state.players[from].lastKongId = null
@@ -146,7 +150,8 @@ function openClaims(state, from, tile, source, now) {
     }
     if (options.length) choices[p.uid] = [...options, { type: 'pass' }]
   }
-  state.phase = 'claim'; state.pending = { from, tile, source, context, choices, responses: {} }
+  setDecisionPhase(state, 'claim', now)
+  state.pending = { from, tile, source, context, choices, responses: {} }
   if (!Object.keys(choices).length) resolveClaims(state, now)
 }
 function resolveClaims(state, now) {
@@ -168,7 +173,7 @@ function resolveClaims(state, now) {
       const p = state.players[i]; remove(p.hand, tile, 2)
       p.melds.push({ type: 'pung', tiles: Array(3).fill(tile) })
       emit(state, 'pung', p.uid, now, tile)
-      state.current = i; state.phase = 'discard'; state.pending = null; state.lastDiscard = null
+      state.current = i; setDecisionPhase(state, 'discard', now); state.pending = null; state.lastDiscard = null
       return
     }
   }
@@ -179,6 +184,10 @@ const PHASE_ACTIONS = {
   claim: ['win','kong','pung','pass'], finished: [],
 }
 function applyAction(source, uid, action, now) {
+  if (Number.isFinite(source.deadlineAt) && now >= source.deadlineAt) fail('DECISION_EXPIRED')
+  return transitionAction(source, uid, action, now)
+}
+function transitionAction(source, uid, action, now) {
   const player = seatFor(source, uid)
   if (!action || typeof action !== 'object' || !Number.isFinite(now) ||
     Object.keys(action).some(key => !['type','tile','suit'].includes(key))) fail('INVALID_ACTION')
@@ -193,7 +202,7 @@ function applyAction(source, uid, action, now) {
   const before = state.events.length
   if (state.phase === 'select_suit') {
     p.missingSuit = action.suit; emit(state, 'select_suit', uid, now)
-    if (state.players.every(p => p.missingSuit !== null)) setTurnPhase(state)
+    if (state.players.every(p => p.missingSuit !== null)) setTurnPhase(state, now)
   } else if (state.phase === 'claim') {
     state.pending.responses[uid] = clone(action)
     emit(state, 'claim_response', uid, now)
@@ -208,8 +217,38 @@ function applyAction(source, uid, action, now) {
   } else if (action.type === 'kong') {
     if (count(p.hand, action.tile) === 4) kong(state, index, action.tile, 'concealed', null, now)
     else openClaims(state, index, action.tile, 'added_kong', now)
-  } else { emit(state, 'pass', uid, now); state.phase = 'discard' }
+  } else { emit(state, 'pass', uid, now); setDecisionPhase(state, 'discard', now) }
   state.version++
+  return { state, events: clone(state.events.slice(before)) }
+}
+
+function chooseTimeoutDiscard(player) {
+  const missing = player.hand.filter(tile => tile.endsWith(player.missingSuit))
+  // Stable policy: missing suit first; otherwise w, t, s, then ascending rank.
+  return [...(missing.length ? missing : player.hand)].sort((a, b) =>
+    SUITS.indexOf(a[1]) - SUITS.indexOf(b[1]) || Number(a[0]) - Number(b[0]))[0]
+}
+
+function advanceTimeouts(source, now) {
+  if (!Number.isFinite(now)) fail('INVALID_ACTION')
+  let state = clone(source)
+  const before = state.events.length
+  // A legal 108-tile round needs fewer than 324 expired phases (self/ discard/ claim).
+  // Bound malformed-state processing without silently returning an expired decision.
+  for (let steps = 0; Number.isFinite(state.deadlineAt) && state.deadlineAt <= now; steps++) {
+    if (steps >= 512) fail('TIMEOUT_LIMIT_EXCEEDED')
+    const at = state.deadlineAt
+    if (state.phase === 'claim') {
+      const unanswered = Object.keys(state.pending.choices).filter(uid => !state.pending.responses[uid])
+      for (const uid of unanswered) state = transitionAction(state, uid, { type: 'pass' }, at).state
+      if (!unanswered.length) fail('INVALID_TIMEOUT_STATE')
+    } else if (state.phase === 'self_action' || state.phase === 'discard') {
+      const player = state.players[state.current]
+      const action = state.phase === 'self_action' ? { type: 'pass' } :
+        { type: 'discard', tile: chooseTimeoutDiscard(player) }
+      state = transitionAction(state, player.uid, action, at).state
+    } else fail('INVALID_TIMEOUT_STATE')
+  }
   return { state, events: clone(state.events.slice(before)) }
 }
 
@@ -236,4 +275,4 @@ function viewFor(state, uid) {
   }
 }
 
-module.exports = { createRound, viewFor, legalActions, applyAction, publicEvents }
+module.exports = { createRound, viewFor, legalActions, applyAction, publicEvents, advanceTimeouts, chooseTimeoutDiscard }

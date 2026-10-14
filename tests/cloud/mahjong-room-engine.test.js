@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import { createBotGame } from '../../src/domain/mahjong/bot-game.js'
 
 const require = createRequire(import.meta.url)
-const { createRound, viewFor, legalActions, applyAction, publicEvents } = require('../../uniCloud-alipay/cloudfunctions/mahjong-room/engine.js')
+const { createRound, viewFor, legalActions, applyAction, publicEvents, advanceTimeouts, chooseTimeoutDiscard } = require('../../uniCloud-alipay/cloudfunctions/mahjong-room/engine.js')
 const seatUids = ['a', 'b', 'c', 'd']
 const round = () => createRound({ seatUids, baseScore: 6, random: () => 0.5 })
 
@@ -19,6 +19,96 @@ const playing = () => {
 }
 const act = (state, uid, type, extra = {}) => applyAction(state, uid, { type, ...extra }, 1000).state
 const discard = state => act(state, 'a', 'discard', { tile: '5t' })
+
+describe('ten-second server decisions', () => {
+  it('rejects late human actions so timeout wins at the exact deadline', () => {
+    const state = playing(); state.deadlineAt = 11000
+    expect(() => applyAction(state, 'a', { type:'discard', tile:'5t' }, 11000)).toThrow('DECISION_EXPIRED')
+    expect(state.events).toEqual([])
+    expect(advanceTimeouts(state, 11000).events[0]).toMatchObject({ type:'discard', tile:'1w' })
+  })
+  it('starts a deadline after suit selection and exposes it in the view', () => {
+    let state = round()
+    for (const uid of seatUids) state = act(state, uid, 'select_suit', { suit: 's' })
+    expect(state.deadlineAt).toBe(11000)
+    expect(viewFor(state, 'a').deadlineAt).toBe(11000)
+  })
+  it('chooses missing suit first, then w/t/s and ascending rank without changing the hand', () => {
+    const player = { hand: ['9s','8t','3w','1w','2s'], missingSuit: 's' }
+    expect(chooseTimeoutDiscard(player)).toBe('2s')
+    expect(chooseTimeoutDiscard({ ...player, missingSuit: null })).toBe('1w')
+    expect(player.hand).toEqual(['9s','8t','3w','1w','2s'])
+  })
+  it('discards legally exactly at 10000ms and repeated calls are detached no-ops', () => {
+    const state = playing(); state.deadlineAt = 11000
+    state.players[0].hand.push('9s', '2s')
+    expect(advanceTimeouts(state, 10999).events).toEqual([])
+    const result = advanceTimeouts(state, 11000)
+    expect(result.events[0]).toMatchObject({ type: 'discard', tile: '2s', at: 11000 })
+    expect(result.state.deadlineAt).toBe(21000)
+    expect(state.players[0].discards).toEqual([])
+    const again = advanceTimeouts(result.state, 11000)
+    expect(again.events).toEqual([])
+    expect(again.state).toEqual(result.state)
+    expect(again.state).not.toBe(result.state)
+  })
+  it('passes self actions without choosing win, then discards at the next deadline', () => {
+    const state = playing(); state.phase = 'self_action'; state.deadlineAt = 11000
+    expect(advanceTimeouts(state, 10999).events).toEqual([])
+    const result = advanceTimeouts(state, 11000)
+    expect(result.events.map(e => e.type)).toEqual(['pass'])
+    expect(result.state.phase).toBe('discard')
+    expect(result.state.deadlineAt).toBe(21000)
+    expect(result.state.players[0].won).toBe(false)
+    const caughtUp = advanceTimeouts(state, 21000)
+    expect(caughtUp.events.slice(0, 2).map(e => [e.type, e.at])).toEqual([['pass',11000],['discard',21000]])
+  })
+  it('expires only unanswered claims and preserves submitted wins in seat order', () => {
+    const state = playing()
+    for (const p of state.players.slice(1)) p.hand = winning.slice(0, -1)
+    let pending = discard(state)
+    pending = act(pending, 'c', 'win')
+    pending = act(pending, 'b', 'win')
+    expect(pending.deadlineAt).toBe(11000)
+    expect(advanceTimeouts(pending, 10999).events).toEqual([])
+    const result = advanceTimeouts(pending, 11000)
+    expect(result.events.filter(e => e.type === 'claim_response').map(e => e.actorUid)).toEqual(['d'])
+    expect(result.events.filter(e => e.type === 'discard_win').map(e => e.actorUid)).toEqual(['b','c'])
+    expect(result.state.players.map(p => p.won)).toEqual([false,true,true,false])
+    expect(result.state.deadlineAt).toBe(21000)
+  })
+  it('finishes an entirely unanswered claim window by passing, never winning', () => {
+    const state = playing(); state.players[1].hand = winning.slice(0, -1)
+    const result = advanceTimeouts(discard(state), 11000)
+    expect(result.state.pending).toBeNull()
+    expect(result.state.players.every(p => !p.won)).toBe(true)
+    expect(result.events[0]).toMatchObject({ type:'claim_response', actorUid:'b', at:11000 })
+  })
+  it('does not extend claim deadlines for partial responses and rejects late wins', () => {
+    const state = playing()
+    state.players[1].hand = winning.slice(0, -1)
+    state.players[2].hand = winning.slice(0, -1)
+    const pending = applyAction(discard(state), 'b', { type:'win' }, 10999).state
+    expect(pending.deadlineAt).toBe(11000)
+    expect(() => applyAction(pending, 'c', { type:'win' }, 11000)).toThrow('DECISION_EXPIRED')
+    const self = playing(); self.phase = 'self_action'; self.deadlineAt = 11000
+    expect(() => applyAction(self, 'a', { type:'win' }, 11000)).toThrow('DECISION_EXPIRED')
+  })
+  it('catches up a complete unattended round in deadline order and remains idempotent', () => {
+    let state = round()
+    expect(advanceTimeouts(state, 10000000).events).toEqual([])
+    for (const uid of seatUids) state = act(state, uid, 'select_suit', { suit:'s' })
+    const result = advanceTimeouts(state, 10000000)
+    expect(result.state.phase).toBe('finished')
+    expect(result.state.deadlineAt).toBeNull()
+    expect(result.events.at(-1).type).toBe('wall_draw')
+    expect(result.events.map(e => e.at)).toEqual(result.events.map(e => e.at).sort((a,b) => a-b))
+    expect(result.events.map(e => e.sequence)).toEqual(result.events.map((_,i) => state.lastEventSequence+i+1))
+    expect(result.events.some(e => ['self_draw','discard_win','rob_kong'].includes(e.type))).toBe(false)
+    expect(advanceTimeouts(result.state, 10000000)).toEqual({ state:result.state, events:[] })
+    expect(() => advanceTimeouts(state, NaN)).toThrow('INVALID_ACTION')
+  })
+})
 
 describe('authoritative transitions', () => {
   it('awards heavenly only to the opening dealer, not the next self-draw before a discard', () => {
