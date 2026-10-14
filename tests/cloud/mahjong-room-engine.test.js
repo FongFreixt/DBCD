@@ -21,6 +21,26 @@ const act = (state, uid, type, extra = {}) => applyAction(state, uid, { type, ..
 const discard = state => act(state, 'a', 'discard', { tile: '5t' })
 
 describe('authoritative transitions', () => {
+  it('awards heavenly only to the opening dealer, not the next self-draw before a discard', () => {
+    const state = playing()
+    state.phase = 'self_action'; state.discardCount = 0
+    state.players[1].hand = winning.slice(0, -1)
+    state.wall = ['8s', '5t']
+    const dealerWin = act(state, 'a', 'win')
+    expect(dealerWin.events.find(e => e.type === 'self_draw').scoreEvent.totalFan).toBe(6)
+    expect(dealerWin.discardCount).toBe(0)
+    expect(dealerWin.current).toBe(1)
+    const nextWin = act(dealerWin, 'b', 'win')
+    expect(nextWin.events.filter(e => e.type === 'self_draw').map(e => e.scoreEvent.totalFan)).toEqual([6, 1])
+    expect(nextWin.scores).toEqual(['576', '-180', '-198', '-198'])
+  })
+  it('preserves earthly scoring for a win on the dealer opening discard', () => {
+    const state = playing(); state.discardCount = 0
+    state.players[1].hand = winning.slice(0, -1)
+    const next = act(discard(state), 'b', 'win')
+    expect(next.events.find(e => e.type === 'discard_win').scoreEvent.totalFan).toBe(6)
+    expect(next.scores).toEqual(['-192', '192', '0', '0'])
+  })
   it('projects public event allowlist without scoring, hands, or drawn tiles', () => {
     expect(publicEvents([{ sequence:1, type:'draw', actorUid:'a', at:1000, tile:'5t', scoreEvent:{hand:winning}, private:'secret' }]))
       .toEqual([{sequence:1,type:'draw',actorUid:'a',at:1000}])

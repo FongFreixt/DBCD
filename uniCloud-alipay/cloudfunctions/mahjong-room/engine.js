@@ -59,7 +59,8 @@ function pattern(player, tile, winEvent) {
   try { return classifyWinningHand({ hand, melds: player.melds, winContext: { winEvent } }) }
   catch (error) { if (['HAND_NOT_WINNING','INVALID_HAND'].includes(error.code)) return null; throw error }
 }
-const selfContext = state => state.players[state.current].lastKongId ? 'kong_flower' : state.discardCount === 0 ? 'heavenly' : ''
+const selfContext = state => state.players[state.current].lastKongId ? 'kong_flower' :
+  state.current === state.dealer && state.discardCount === 0 ? 'heavenly' : ''
 function selfKongs(player) {
   if (player.hand.some(t => t.endsWith(player.missingSuit))) return []
   return [...new Set(player.hand)].filter(tile => count(player.hand, tile) === 4 ||
