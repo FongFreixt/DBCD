@@ -32,13 +32,13 @@
 | Media | `src/static/tiles/*.png`, `src/static/voice/sichuan/*.mp3`, `src/features/games/announcer.js` | 27 张牌面和牌背、四川方言短音频、静音和失败降级 |
 | Bot playback | `src/domain/mahjong/bot-game.js`, `src/pages/games/bot-match.vue`, `tests/domain/bot-game.test.js` | 电脑动作逐步推进，出牌前 2 秒展示 |
 
-`engine.js` 统一导出 `createRound({ seatUids, baseScore, random })`、`legalActions(state, uid)`、`applyAction(state, uid, action, now)`、`advanceTimeouts(state, now)`、`viewFor(state, uid)`；返回值为不可变的 `{ state, events }`，事件含严格递增 `sequence`。`room-api.js` 暴露 `createRoom`、`joinRoom`、`ready`、`start`、`snapshot`、`submit`；动作参数仅含 `roomCode`、`actionId`、`expectedVersion` 和操作意图。
+`engine.js` 最终导出 `createRound({ seatUids, baseScore, random })`、`legalActions(state, uid)`、`applyAction(state, uid, action, now)`、`advanceTimeouts(state, now)`、`viewFor(state, uid)`；动作函数返回不可变的 `{ state, events }`，事件含严格递增 `sequence`。`room-api.js` 暴露 `createRoom`、`joinRoom`、`ready`、`start`、`snapshot`、`submit`；动作参数仅含 `roomCode`、`actionId`、`expectedVersion` 和操作意图。
 
 ## Task 1: 固定规则契约与权威引擎基础
 
 **Files:** Create `uniCloud-alipay/cloudfunctions/mahjong-room/engine.js`, `tests/cloud/mahjong-room-engine.test.js`; inspect `src/domain/mahjong/bot-game.js`, `uniCloud-alipay/cloudfunctions/mahjong-game/scoring.js`, `hand-scoring.js`.
 
-**Interfaces:** Produces `createRound`, `legalActions`, `applyAction`, `advanceTimeouts`, `viewFor` as above. Tile IDs remain `1w`–`9w`, `1t`–`9t`, `1s`–`9s`; four copies each.
+**Interfaces:** This task produces `createRound`, `viewFor`, and `legalActions` for the initial `select_suit` phase. Task 2 adds `applyAction` and the remaining `legalActions` phases; Task 3 adds `advanceTimeouts`. Tile IDs remain `1w`–`9w`, `1t`–`9t`, `1s`–`9s`; four copies each.
 
 - [ ] **Step 1: Write failing tests** for 108 tiles, 13/13/13/14 initial hands, four unique UIDs, deterministic shuffle via injected random, own-hand-only views, and invalid seat/action rejection. Example assertion:
 
@@ -49,7 +49,7 @@
   ```
 
 - [ ] **Step 2: Run** `npx vitest run tests/cloud/mahjong-room-engine.test.js`; expected FAIL because the new engine module is absent.
-- [ ] **Step 3: Implement** state creation, stable shuffle, legal-action calculation and seat-specific projection. Keep `state.wall` and `players[].hand` inside the engine only; projection must build fresh objects rather than spread private player objects. Example privacy boundary:
+- [ ] **Step 3: Implement** state creation, stable shuffle, initial legal-action calculation and seat-specific projection. Keep `state.wall` and `players[].hand` inside the engine only; projection must build fresh objects rather than spread private player objects. Example privacy boundary:
 
   ```js
   const publicSeat = p => ({ uid: p.uid, handCount: p.hand.length, melds: p.melds, won: p.won })
