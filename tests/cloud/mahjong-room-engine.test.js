@@ -3,9 +3,125 @@ import { createRequire } from 'node:module'
 import { createBotGame } from '../../src/domain/mahjong/bot-game.js'
 
 const require = createRequire(import.meta.url)
-const { createRound, viewFor, legalActions } = require('../../uniCloud-alipay/cloudfunctions/mahjong-room/engine.js')
+const { createRound, viewFor, legalActions, applyAction, publicEvents } = require('../../uniCloud-alipay/cloudfunctions/mahjong-room/engine.js')
 const seatUids = ['a', 'b', 'c', 'd']
 const round = () => createRound({ seatUids, baseScore: 6, random: () => 0.5 })
+
+// Plain hand fixture from hand-scoring.test.js.
+const winning = ['1w','2w','3w','4w','5w','6w','7w','8w','9w','1t','2t','3t','5t','5t']
+const playing = () => {
+  const state = round()
+  state.phase = 'discard'
+  state.discardCount = 4
+  state.players.forEach(p => { p.missingSuit = 's'; p.hand = ['9s'] })
+  state.players[0].hand = [...winning]
+  return state
+}
+const act = (state, uid, type, extra = {}) => applyAction(state, uid, { type, ...extra }, 1000).state
+const discard = state => act(state, 'a', 'discard', { tile: '5t' })
+
+describe('authoritative transitions', () => {
+  it('projects public event allowlist without scoring, hands, or drawn tiles', () => {
+    expect(publicEvents([{ sequence:1, type:'draw', actorUid:'a', at:1000, tile:'5t', scoreEvent:{hand:winning}, private:'secret' }]))
+      .toEqual([{sequence:1,type:'draw',actorUid:'a',at:1000}])
+  })
+  it('waits for all suit selections and never mutates input', () => {
+    const initial = round()
+    let state = initial
+    for (const uid of seatUids) state = act(state, uid, 'select_suit', { suit: 's' })
+    expect(initial.players.every(p => p.missingSuit === null)).toBe(true)
+    expect(['discard', 'self_action']).toContain(state.phase)
+    expect(state.version).toBe(4)
+  })
+  it('rejects wrong turns, unavailable tiles, mandatory suit violations and injected scoring', () => {
+    const state = playing()
+    state.players[0].hand.push('9s')
+    expect(() => discard(state)).toThrow('MISSING_SUIT_FIRST')
+    expect(() => act(state, 'b', 'discard', { tile: '9s' })).toThrow('NOT_YOUR_TURN')
+    expect(() => act(state, 'a', 'discard', { tile: '8s' })).toThrow('TILE_NOT_IN_HAND')
+    expect(() => act(state, 'a', 'discard', { tile: '9s', totalFan: 999 })).toThrow('INVALID_ACTION')
+  })
+  it('scores self draw with decimal strings and advances past winner', () => {
+    const state = playing(); state.phase = 'self_action'; state.baseScore = Number.MAX_SAFE_INTEGER
+    const next = act(state, 'a', 'win')
+    expect(next.players[0].won).toBe(true)
+    expect(next.current).toBe(1)
+    expect(next.scores[0]).toBe(String(BigInt(state.baseScore) * 3n))
+    expect(next.settlement.lines.reduce((sum, l) => sum + BigInt(l.finalScore), 0n)).toBe(0n)
+    expect(() => JSON.stringify(next)).not.toThrow()
+  })
+  it('waits for all claims and resolves multiple wins before pung', () => {
+    const state = playing()
+    state.players[1].hand = winning.slice(0, -1)
+    state.players[2].hand = winning.slice(0, -1)
+    state.players[3].hand = ['5t','5t','9w']
+    let next = discard(state)
+    next = act(next, 'd', 'pung')
+    next = act(next, 'c', 'win')
+    expect(next.players[2].won).toBe(false)
+    next = act(next, 'b', 'win')
+    expect(next.players.map(p => p.won)).toEqual([false,true,true,false])
+    expect(next.players[3].melds).toEqual([])
+    expect(next.scores).toEqual(['-12','6','6','0'])
+  })
+  it('finishes when third player wins', () => {
+    const state = playing()
+    for (const p of state.players.slice(1)) p.hand = winning.slice(0,-1)
+    let next = discard(state)
+    for (const uid of ['d','c','b']) next = act(next, uid, 'win')
+    expect(next.phase).toBe('finished')
+    expect(next.finishedAt).toBe(1000)
+    expect(next.players.map(p => p.winOrder)).toEqual([0,1,2,3])
+  })
+  it('resolves pung in seat priority and prevents double response', () => {
+    const state = playing()
+    state.players[1].hand = ['5t','5t','8w']; state.players[2].hand = ['5t','5t','9w']
+    let next = act(discard(state), 'c', 'pung')
+    expect(() => act(next, 'c', 'pass')).toThrow('INVALID_ACTION')
+    next = act(next, 'b', 'pung')
+    expect(next.current).toBe(1)
+    expect(next.phase).toBe('discard')
+    expect(next.players[1].melds[0].type).toBe('pung')
+  })
+  it.each(['point','concealed','added'])('performs %s kong with replacement draw and scoring', kind => {
+    const state = playing(); state.wall = ['8w','9w']
+    let next
+    if (kind === 'point') {
+      state.players[1].hand = ['5t','5t','5t','8w']
+      next = act(discard(state), 'b', 'kong', { tile: '5t' })
+    } else {
+      state.phase = 'self_action'
+      state.players[0].hand = kind === 'added' ? ['5t','8w'] : ['5t','5t','5t','5t','8w']
+      if (kind === 'added') state.players[0].melds = [{ type:'pung', tiles:['5t','5t','5t'] }]
+      next = act(state, 'a', 'kong', { tile: '5t' })
+    }
+    const actor = next.players[kind === 'point' ? 1 : 0]
+    expect(actor.melds[0].type).toBe(`${kind}_kong`)
+    expect(actor.hand).toContain('9w')
+    expect(next.scores[kind === 'point' ? 1 : 0]).toBe(kind === 'point' ? '6' : '18')
+  })
+  it('allows robbing added kong before payment or upgrading meld', () => {
+    const state = playing(); state.phase = 'self_action'
+    state.players[0].hand = ['5t','8w']
+    state.players[0].melds = [{type:'pung',tiles:['5t','5t','5t']}]
+    state.players[1].hand = winning.slice(0,-1)
+    let next = act(state, 'a', 'kong', { tile:'5t' })
+    expect(next.scores).toEqual(['0','0','0','0'])
+    next = act(next, 'b', 'win')
+    expect(next.players[0].melds[0].type).toBe('pung')
+    expect(next.players[0].hand).not.toContain('5t')
+    expect(next.events.some(e => e.type === 'rob_kong')).toBe(true)
+  })
+  it('settles exhausted wall and emits monotonic dated events', () => {
+    const state = playing(); state.wall = []
+    const next = discard(state)
+    expect(next.phase).toBe('finished')
+    expect(next.events.at(-1).type).toBe('wall_draw')
+    expect(next.events.map(e => e.sequence)).toEqual(next.events.map((_, i) => i+1))
+    expect(next.events.every(e => e.at === 1000 && Object.hasOwn(e,'actorUid'))).toBe(true)
+    expect(next.scores.reduce((sum, score) => sum + BigInt(score), 0n)).toBe(0n)
+  })
+})
 
 describe('authoritative room round foundation', () => {
   it('deals four copies of all 27 tiles with an extra dealer tile', () => {
