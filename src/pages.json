@@ -5,6 +5,14 @@
       "style": { "navigationBarTitleText": "牌桌" }
     },
     {
+      "path": "pages/rooms/lobby",
+      "style": { "navigationBarTitleText": "联机房间" }
+    },
+    {
+      "path": "pages/rooms/match",
+      "style": { "navigationBarTitleText": "联机对局" }
+    },
+    {
       "path": "pages/games/index",
       "style": { "navigationBarTitleText": "牌局" }
     },

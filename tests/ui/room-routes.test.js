@@ -1,0 +1,100 @@
+import { readFileSync } from 'node:fs'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ref, computed } from 'vue'
+import pages from '../../src/pages.json'
+
+const read = name => readFileSync(new URL(`../../src/pages/${name}.vue`, import.meta.url), 'utf8')
+function mountPage(name, bindings) {
+  const script = read(name).match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '')
+  const hooks = {}
+  const api = { joinRoom: vi.fn(async () => ({})), createRoom: vi.fn(), setReady: vi.fn(async () => ({})), startRoom: vi.fn(async () => ({})) }
+  const state = { status: 'connected', snapshot: { code: 'ABCD2345', hostUid: 'a', status: 'lobby', seats: [{ uid: 'a', ready: false }] } }
+  const session = { state, events: [], connect: vi.fn(async () => state.snapshot), submit: vi.fn(), stop: vi.fn() }
+  const deps = { ref, computed, getRoomApi: () => api, createRoomSession: () => session,
+    requireAuth: () => true, getAuthSession: () => ({ uid: 'a', userInfo: { nickname: '甲' } }),
+    onLoad: fn => { hooks.load = fn }, onShow: fn => { hooks.show = fn },
+    onHide: fn => { hooks.hide = fn }, onUnload: fn => { hooks.unload = fn } }
+  const page = new Function(...Object.keys(deps), `${script}; return { ${bindings} };`)(...Object.values(deps))
+  return { page, api, session, hooks }
+}
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+
+describe('online room pages', () => {
+  it('replaces owner-entered four names with room entries and registers both routes', () => {
+    for (const name of ['table/index', 'games/index']) {
+      expect(read(name)).toContain('创建房间')
+      expect(read(name)).toContain('加入房间')
+      expect(read(name)).not.toContain('v-model="players[index]"')
+      expect(read(name)).not.toContain('createGame(')
+    }
+    expect(pages.pages.map(p => p.path)).toEqual(expect.arrayContaining(['pages/rooms/lobby', 'pages/rooms/match']))
+    expect(read('games/index')).toContain('listGames()')
+  })
+  it('uses the session snapshot to gate host start and sends only own readiness', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('uni', { redirectTo: vi.fn() })
+    const h = mountPage('rooms/lobby', 'roomCode, ready, start, canStart, sync, message')
+    h.hooks.load({ roomCode: 'ABCD2345' })
+    await h.hooks.show()
+    expect(h.session.connect).toHaveBeenCalledWith('ABCD2345')
+    expect(h.page.canStart.value).toBe(false)
+    await h.page.start()
+    expect(h.api.startRoom).not.toHaveBeenCalled()
+    await h.page.ready()
+    expect(h.api.setReady).toHaveBeenCalledWith({ roomCode: 'ABCD2345', ready: true })
+    h.session.state.snapshot.seats = ['a', 'b', 'c', 'd'].map(uid => ({ uid, ready: true }))
+    h.page.sync()
+    expect(h.page.canStart.value).toBe(true)
+    await h.page.start()
+    expect(h.api.startRoom).toHaveBeenCalledWith({ roomCode: 'ABCD2345' })
+    h.hooks.hide()
+    expect(h.session.stop).toHaveBeenCalled()
+  })
+  it('shows rejected room codes in plain Chinese and never opens a match', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('uni', { redirectTo: vi.fn() })
+    const h = mountPage('rooms/lobby', 'roomCode, join, message')
+    await h.hooks.show()
+    h.page.roomCode.value = 'ZZZZ9999'
+    h.api.joinRoom.mockRejectedValue(Object.assign(new Error('ROOM_NOT_FOUND'), { code: 'ROOM_NOT_FOUND' }))
+    await h.page.join()
+    expect(h.page.message.value).toBe('房间不存在，请核对房间码')
+    expect(h.session.connect).not.toHaveBeenCalled()
+    expect(uni.redirectTo).not.toHaveBeenCalled()
+    h.hooks.unload()
+  })
+  it('keeps confirmed cards while submitting and stops match polling on departure', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('uni', { redirectTo: vi.fn() })
+    const h = mountPage('rooms/match', 'view, events, onAction, sync, busy')
+    h.session.state.snapshot = { players: [{ uid: 'a', hand: ['3s'] }], legalActions: [{ type: 'discard', tile: '3s' }] }
+    h.hooks.load({ roomCode: 'ABCD2345' })
+    await h.hooks.show()
+    let resolve
+    h.session.submit.mockImplementation(() => new Promise(done => { resolve = done }))
+    const pending = h.page.onAction({ type: 'discard', tile: '3s' })
+    expect(h.page.view.value.players[0].hand).toEqual(['3s'])
+    expect(h.page.busy.value).toBe(true)
+    resolve(); await pending
+    h.hooks.hide(); h.hooks.unload()
+    expect(h.session.stop).toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+  it('does not restart a hidden lobby session from a stale join response after returning', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('uni', { redirectTo: vi.fn() })
+    const h = mountPage('rooms/lobby', 'roomCode, join')
+    await h.hooks.show()
+    let resolve
+    h.api.joinRoom.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+    h.page.roomCode.value = 'ABCD2345'
+    const staleJoin = h.page.join()
+    h.hooks.hide()
+    await h.hooks.show()
+    h.session.connect.mockClear()
+    resolve({}); await staleJoin
+    expect(h.session.connect).not.toHaveBeenCalled()
+    expect(h.api.joinRoom).toHaveBeenCalledTimes(2)
+    h.hooks.unload()
+  })
+})
