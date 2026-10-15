@@ -22,7 +22,7 @@ function createRoomService({ db, uid, now = Date.now, random = Math.random }) {
   }
   function response(room, since = 0) {
     return { code: room._id, hostUid: room.hostUid, status: room.state ? (room.state.phase === 'finished' ? 'finished' : 'playing') : 'lobby',
-      seats: room.seats, baseScore: room.baseScore,
+      seats: room.seats, baseScore: room.baseScore, serverNow: now(),
       ...(room.state ? viewFor(room.state, uid) : { version: 0, players: [], lastEventSequence: 0 }),
       events: room.state ? publicEvents(room.state.events).filter(e => e.sequence > since) : [] }
   }

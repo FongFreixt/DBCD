@@ -57,6 +57,14 @@ function privateSafe(view, uid) {
 }
 
 describe('secure online room service', () => {
+  it('returns server time for lobby and active countdown synchronization', async () => {
+    const ctx = await lobby()
+    ctx.tick(2345)
+    expect(await ctx.service('a').snapshot({ roomCode: ctx.code })).toMatchObject({ serverNow: 2345, status: 'lobby' })
+    const active = await started()
+    active.tick(3456)
+    expect(await active.service('b').snapshot({ roomCode: active.code })).toMatchObject({ serverNow: 3456, status: 'playing' })
+  })
   it('creates unpredictable codes, four seats, reconnect membership, and rejects a fifth seat', async () => {
     const { db, service, code } = await lobby()
     expect(code).toMatch(/^[A-Z2-9]{8}$/)

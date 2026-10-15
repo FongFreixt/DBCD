@@ -1,0 +1,167 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { getRoomApi, makeRoomApi } from '../../src/features/rooms/room-api.js'
+import { createRoomSession } from '../../src/features/rooms/room-session.js'
+
+const code = 'ABCD2345'
+const event = sequence => ({ sequence, type: 'discard', actorUid: 'a', at: 1000, tile: '3s' })
+const view = (version = 1, events = []) => ({ code, status: 'playing', version,
+  lastEventSequence: events.at(-1)?.sequence || 0, events, serverNow: 50000, deadlineAt: 60000,
+  players: [{ uid: 'a', hand: ['3s'] }, { uid: 'b', handCount: 13 }], legalActions: [] })
+const failure = code => Object.assign(new Error(code), { code })
+function setup(overrides = {}, storage = new Map()) {
+  let now = 1000
+  const tasks = new Map()
+  let id = 0
+  const scheduler = {
+    setTimeout(fn, delay) { tasks.set(++id, { fn, delay }); return id },
+    clearTimeout(key) { tasks.delete(key) },
+  }
+  const api = { snapshot: vi.fn(async () => view(1, [event(1)])), submit: vi.fn(async () => view(2, [event(2)])), ...overrides }
+  const onAuthRequired = vi.fn()
+  const session = createRoomSession({ api, storage, clock: () => now, scheduler, onAuthRequired })
+  return { session, api, tasks, storage, onAuthRequired, advance: ms => { now += ms },
+    async tick() { const [key, task] = tasks.entries().next().value; tasks.delete(key); await task.fn() } }
+}
+afterEach(() => vi.unstubAllGlobals())
+
+describe('room API', () => {
+  it('mirrors all service calls and unwraps the cloud envelope', async () => {
+    const methods = ['createRoom', 'joinRoom', 'setReady', 'startRoom', 'snapshot', 'submit']
+    const cloud = Object.fromEntries(methods.map(method => [method, vi.fn(async input => ({ ok: true, data: input }))]))
+    const api = makeRoomApi(cloud)
+    for (const method of methods) {
+      const input = { roomCode: code }
+      expect(await api[method](input)).toEqual(input)
+      expect(cloud[method]).toHaveBeenCalledWith(input)
+    }
+    vi.stubGlobal('uniCloud', { importObject: vi.fn(() => cloud) })
+    await getRoomApi().snapshot({ roomCode: code })
+    expect(uniCloud.importObject).toHaveBeenCalledWith('mahjong-room')
+  })
+  it('rejects returned cloud errors as well as thrown errors', async () => {
+    const api = makeRoomApi({ snapshot: async () => ({ errCode: 'VERSION_CONFLICT', errMsg: 'stale' }) })
+    await expect(api.snapshot({})).rejects.toMatchObject({ code: 'VERSION_CONFLICT' })
+  })
+})
+
+describe('room sessions', () => {
+  it('polls every second with one scheduler and deduplicates events and stale versions', async () => {
+    const h = setup()
+    await h.session.connect(code)
+    expect(h.session.state.roomCode).toBe(code)
+    expect([...h.tasks.values()].map(t => t.delay)).toEqual([1000])
+    h.api.snapshot.mockResolvedValueOnce(view(3, [event(1), event(2), event(2)]))
+    await h.tick()
+    h.api.snapshot.mockResolvedValueOnce(view(2, [event(1)]))
+    await h.tick()
+    expect(h.session.state.snapshot.version).toBe(3)
+    expect(h.session.events.map(e => e.sequence)).toEqual([1, 2])
+    expect(h.api.snapshot).toHaveBeenLastCalledWith({ roomCode: code, sinceSequence: 2 })
+    await h.session.connect(code)
+    expect(h.tasks.size).toBe(1)
+  })
+  it('restores only room code and cursor and fetches all missed events', async () => {
+    const h = setup()
+    await h.session.connect(code)
+    h.session.stop()
+    expect([...h.storage.values()]).toEqual([{ roomCode: code, lastSequence: 1 }])
+    const next = setup({ snapshot: vi.fn(async () => view(4, [event(2), event(3)])) }, h.storage)
+    await next.session.connect()
+    expect(next.api.snapshot).toHaveBeenCalledWith({ roomCode: code, sinceSequence: 1 })
+    expect(next.session.events.map(e => e.sequence)).toEqual([2, 3])
+    expect(next.session.state.snapshot.version).toBe(4)
+    expect([...next.storage.values()]).toEqual([{ roomCode: code, lastSequence: 3 }])
+  })
+  it('backs off offline polls exponentially and resets after recovery', async () => {
+    const h = setup()
+    await h.session.connect(code)
+    h.api.snapshot.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'))
+    await h.tick()
+    expect(h.session.state.status).toBe('offline')
+    expect([...h.tasks.values()][0].delay).toBe(2000)
+    await h.tick()
+    expect([...h.tasks.values()][0].delay).toBe(4000)
+    await h.tick()
+    expect(h.session.state.status).toBe('connected')
+    expect([...h.tasks.values()][0].delay).toBe(1000)
+  })
+  it('stops on leaving a view and ignores a late response', async () => {
+    let resolve
+    const h = setup({ snapshot: () => new Promise(r => { resolve = r }) })
+    const connecting = h.session.connect(code)
+    h.session.stop()
+    resolve(view())
+    await connecting
+    expect(h.tasks.size).toBe(0)
+    expect(h.session.state.status).toBe('stopped')
+    expect(h.session.state.snapshot).toBeNull()
+    await expect(h.session.submit({ type: 'discard' })).rejects.toMatchObject({ code: 'SESSION_STOPPED' })
+  })
+  it('keeps a pending action through network failure and suppresses concurrent submissions', async () => {
+    let reject
+    const h = setup({ submit: vi.fn(() => new Promise((_, r) => { reject = r })) })
+    await h.session.connect(code)
+    const action = { type: 'discard', tile: '3s' }
+    const first = h.session.submit(action)
+    const second = h.session.submit(action)
+    expect(h.api.submit).toHaveBeenCalledTimes(1)
+    expect(h.session.state.pendingAction.action).toEqual(action)
+    reject(new Error('offline'))
+    await expect(first).rejects.toThrow('offline')
+    await expect(second).rejects.toThrow('offline')
+    const input = h.api.submit.mock.calls[0][0]
+    h.api.submit.mockResolvedValueOnce(view(2, [event(2)]))
+    await h.session.submit(action)
+    expect(h.api.submit).toHaveBeenLastCalledWith(input)
+    expect(h.session.state.pendingAction).toBeNull()
+    expect(h.session.events.map(e => e.sequence)).toEqual([1, 2])
+  })
+  it('refreshes a conflicting snapshot without discarding the pending action', async () => {
+    const h = setup({ submit: vi.fn(async () => { throw failure('VERSION_CONFLICT') }) })
+    await h.session.connect(code)
+    h.api.snapshot.mockResolvedValueOnce(view(4, [event(2), event(3)]))
+    await expect(h.session.submit({ type: 'discard', tile: '3s' })).rejects.toMatchObject({ code: 'VERSION_CONFLICT' })
+    expect(h.session.state.snapshot.version).toBe(4)
+    expect(h.session.state.pendingAction.action.type).toBe('discard')
+    expect(h.tasks.size).toBe(1)
+  })
+  it('reconciles a lost successful response by refreshing a duplicate action', async () => {
+    const h = setup({ submit: vi.fn().mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(failure('DUPLICATE_ACTION')) })
+    await h.session.connect(code)
+    const action = { type: 'discard', tile: '3s' }
+    await expect(h.session.submit(action)).rejects.toThrow('offline')
+    h.api.snapshot.mockResolvedValueOnce(view(2, [event(2)]))
+    await expect(h.session.submit(action)).resolves.toMatchObject({ version: 2 })
+    expect(h.session.state.pendingAction).toBeNull()
+    expect(h.session.events.map(e => e.sequence)).toEqual([1, 2])
+  })
+  it('rejects a different action while an uncertain action is pending', async () => {
+    const h = setup({ submit: vi.fn().mockRejectedValueOnce(new Error('offline')) })
+    await h.session.connect(code)
+    await expect(h.session.submit({ type: 'discard', tile: '3s' })).rejects.toThrow('offline')
+    await expect(h.session.submit({ type: 'discard', tile: '4s' })).rejects.toMatchObject({ code: 'ACTION_PENDING' })
+    expect(h.api.submit).toHaveBeenCalledTimes(1)
+  })
+  it('routes auth failures to login and keeps the saved room and server seat', async () => {
+    const h = setup()
+    await h.session.connect(code)
+    h.api.snapshot.mockRejectedValueOnce(failure('uni-id-token-expired'))
+    await h.tick()
+    expect(h.onAuthRequired).toHaveBeenCalledOnce()
+    expect(h.session.state.status).toBe('auth-required')
+    expect(h.tasks.size).toBe(0)
+    expect([...h.storage.values()]).toEqual([{ roomCode: code, lastSequence: 1 }])
+    expect(h.api.submit).not.toHaveBeenCalled()
+  })
+  it('derives a capped ten-second countdown from server time without submitting timeouts', async () => {
+    const h = setup()
+    await h.session.connect(code)
+    expect(h.session.state.countdown).toBe(10)
+    h.advance(3200)
+    expect(h.session.state.countdown).toBe(7)
+    h.advance(10000)
+    expect(h.session.state.countdown).toBe(0)
+    expect(h.api.submit).not.toHaveBeenCalled()
+  })
+})
