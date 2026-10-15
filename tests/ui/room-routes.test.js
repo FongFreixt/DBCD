@@ -80,6 +80,30 @@ describe('online room pages', () => {
     expect(h.session.stop).toHaveBeenCalled()
     expect(vi.getTimerCount()).toBe(0)
   })
+  it('allows resumed match actions while an old submit remains pending and ignores its later rejection', async () => {
+    vi.useFakeTimers()
+    const h = mountPage('rooms/match', 'onAction, busy, message')
+    h.hooks.load({ roomCode: 'ABCD2345' })
+    await h.hooks.show()
+    let rejectOld, resolveCurrent
+    h.session.submit.mockImplementationOnce(() => new Promise((resolve, reject) => { rejectOld = reject }))
+    const oldSubmit = h.page.onAction({ type: 'pass' })
+    expect(h.page.busy.value).toBe(true)
+    h.hooks.hide()
+    await h.hooks.show()
+    expect(h.session.connect).toHaveBeenCalledTimes(2)
+    expect(h.page.busy.value).toBe(false)
+    h.session.submit.mockImplementationOnce(() => new Promise(resolve => { resolveCurrent = resolve }))
+    const currentSubmit = h.page.onAction({ type: 'pass' })
+    expect(h.session.submit).toHaveBeenCalledTimes(2)
+    rejectOld(new Error('old network failed')); await oldSubmit
+    expect(h.page.message.value).toBe('')
+    expect(h.page.busy.value).toBe(true)
+    resolveCurrent(); await currentSubmit
+    expect(h.page.busy.value).toBe(false)
+    h.hooks.unload()
+    expect(vi.getTimerCount()).toBe(0)
+  })
   it('does not restart a hidden lobby session from a stale join response after returning', async () => {
     vi.useFakeTimers()
     vi.stubGlobal('uni', { redirectTo: vi.fn() })

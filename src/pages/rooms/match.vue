@@ -30,7 +30,7 @@ import { requireAuth } from '../../features/auth/require-auth.js'
 
 const roomCode = ref(''), view = ref(null), events = ref([]), busy = ref(false), message = ref('')
 const syncStatus = ref('stopped'), countdown = ref(0), pendingAction = ref(null)
-let session, timer, active = false
+let session, timer, active = false, generation = 0
 function tileLabel(tile) { return tile ? `${tile[0]}${{ w: '万', t: '筒', s: '条' }[tile[1]] || ''}` : '' }
 function actionLabel(action) {
   const name = ({ select_suit: '定缺', discard: '出牌', pung: '碰', kong: '杠', win: '胡', pass: '过', draw: '摸牌', finished: '结束' })[action.type] || '公开动作'
@@ -46,26 +46,29 @@ function sync() {
 }
 async function onAction(action) {
   if (busy.value || !active || syncStatus.value !== 'connected') return
+  const token = generation
   busy.value = true; message.value = ''
   try { await session.submit(action) }
-  catch { if (active) message.value = '操作尚未确认，正在同步，请稍后重试' }
-  finally { busy.value = false; sync() }
+  catch { if (active && token === generation) message.value = '操作尚未确认，正在同步，请稍后重试' }
+  finally { if (active && token === generation) { busy.value = false; sync() } }
 }
-function stop() { active = false; clearInterval(timer); timer = null; session?.stop() }
+function stop() { active = false; generation++; busy.value = false; clearInterval(timer); timer = null; session?.stop() }
 function backToRoom() {
   uni.redirectTo({ url: `/pages/rooms/lobby?roomCode=${encodeURIComponent(roomCode.value)}` })
 }
 onLoad(options => { roomCode.value = String(options.roomCode || '') })
 onShow(async () => {
   active = true
+  const token = ++generation
+  message.value = ''
   try {
     requireAuth()
     session ||= createRoomSession()
     clearInterval(timer)
     timer = setInterval(sync, 250)
     await session.connect(roomCode.value)
-  } catch { if (active) message.value = '对局连接失败，请返回房间重试或重新登录' }
-  finally { sync() }
+  } catch { if (active && token === generation) message.value = '对局连接失败，请返回房间重试或重新登录' }
+  finally { if (active && token === generation) sync() }
 })
 onHide(stop)
 onUnload(stop)
