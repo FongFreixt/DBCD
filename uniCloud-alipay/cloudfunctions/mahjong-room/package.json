@@ -1,5 +1,8 @@
 {
   "name": "mahjong-room",
   "version": "1.0.0",
-  "type": "commonjs"
+  "type": "commonjs",
+  "dependencies": {
+    "uni-id-common": "file:../common/uni-id-common"
+  }
 }
