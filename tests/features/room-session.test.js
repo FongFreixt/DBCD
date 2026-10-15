@@ -117,7 +117,7 @@ describe('room sessions', () => {
     expect(h.session.events.map(e => e.sequence)).toEqual([1, 2])
   })
   it.each(['VERSION_CONFLICT', 'INVALID_ACTION', 'NOT_YOUR_TURN', 'TILE_NOT_IN_HAND',
-    'MISSING_SUIT_FIRST', 'INVALID_WIN', 'DECISION_EXPIRED', 'RATE_LIMITED'])(
+    'MISSING_SUIT_FIRST', 'INVALID_WIN', 'DECISION_EXPIRED'])(
     'refreshes after definitive %s rejection and permits a new legal action', async errorCode => {
     const h = setup({ submit: vi.fn().mockRejectedValueOnce(failure(errorCode)).mockResolvedValueOnce(view(5, [event(4)])) })
     await h.session.connect(code)
@@ -163,6 +163,23 @@ describe('room sessions', () => {
     await expect(h.session.submit(action)).rejects.toThrow('offline')
     h.api.snapshot.mockResolvedValueOnce(view(2, [event(2)]))
     await expect(h.session.submit(action)).resolves.toMatchObject({ version: 2 })
+    expect(h.session.state.pendingAction).toBeNull()
+    expect(h.session.events.map(e => e.sequence)).toEqual([1, 2])
+  })
+  it('retains the same id after a lost success then rate-limited retry until duplicate reconciliation', async () => {
+    const h = setup({ submit: vi.fn().mockRejectedValueOnce(new Error('lost response'))
+      .mockRejectedValueOnce(failure('RATE_LIMITED')).mockRejectedValueOnce(failure('DUPLICATE_ACTION')) })
+    await h.session.connect(code)
+    const action = { type: 'discard', tile: '3s' }
+    await expect(h.session.submit(action)).rejects.toThrow('lost response')
+    const pending = h.session.state.pendingAction
+    await expect(h.session.submit(action)).rejects.toMatchObject({ code: 'RATE_LIMITED' })
+    expect(h.session.state.pendingAction).toBe(pending)
+    expect(h.api.snapshot).toHaveBeenCalledTimes(1)
+    await expect(h.session.submit({ type: 'pass' })).rejects.toMatchObject({ code: 'ACTION_PENDING' })
+    h.api.snapshot.mockResolvedValueOnce(view(2, [event(2)]))
+    await expect(h.session.submit(action)).resolves.toMatchObject({ version: 2 })
+    expect(h.api.submit.mock.calls.map(([input]) => input.actionId)).toEqual([pending.actionId, pending.actionId, pending.actionId])
     expect(h.session.state.pendingAction).toBeNull()
     expect(h.session.events.map(e => e.sequence)).toEqual([1, 2])
   })

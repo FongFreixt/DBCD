@@ -4,11 +4,12 @@ const STORAGE_KEY = 'mahjong-current-room'
 const authError = error => ['UNAUTHORIZED', 'AUTH_REQUIRED'].includes(error?.code) ||
   /^uni-id-(token|check-token|account|user)/.test(String(error?.code || error?.errCode || ''))
 const sessionError = code => Object.assign(new Error(code), { code })
-// These service/engine rejections guarantee that this action was not recorded.
+// Business rejections resolve pending intent as unsuccessful. RATE_LIMITED runs
+// before deduplication, so retain an uncertain id for later reconciliation.
 const rejectedActions = new Set(['VERSION_CONFLICT', 'INVALID_ACTION', 'NOT_YOUR_TURN',
   'TILE_NOT_IN_HAND', 'MISSING_SUIT_FIRST', 'INVALID_WIN', 'DECISION_EXPIRED',
   'ROOM_NOT_STARTED', 'ROOM_NOT_FOUND', 'NOT_IN_ROOM', 'INVALID_ROOM_CODE',
-  'INVALID_ACTION_ID', 'ACTION_LIMIT_REACHED', 'RATE_LIMITED', 'UNKNOWN_PLAYER'])
+  'INVALID_ACTION_ID', 'ACTION_LIMIT_REACHED', 'UNKNOWN_PLAYER'])
 
 // Storage is deliberately limited to a resumable public cursor, never a snapshot.
 export function createRoomSession({ api = getRoomApi(),
