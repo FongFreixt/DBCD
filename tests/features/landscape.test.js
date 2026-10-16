@@ -3,13 +3,14 @@ import { ref, computed, reactive, watch, nextTick, effectScope } from 'vue'
 import { tileImage, tileLabel, backImage } from '../../src/features/games/tile-assets.js'
 import { readFileSync } from 'node:fs'
 import { relativeSeat, enterLandscape } from '../../src/features/games/landscape.js'
+import { createBotPlayback } from '../../src/features/games/bot-playback.js'
 import { createAnnouncer, announcement as describeAnnouncement, announcementType } from '../../src/features/games/announcer.js'
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
 describe('shared landscape table', () => {
   it('projects bot concealed melds as unknown opponent tiles while keeping own faces', () => {
-    const deps = { ref, computed, onLoad: () => {}, onShow: () => {}, onHide: () => {}, onUnload: () => {} }
+    const deps = { ref, computed, createBotPlayback, onLoad: () => {}, onShow: () => {}, onHide: () => {}, onUnload: () => {} }
     const script = read('../../src/pages/games/bot-match.vue').match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '')
     const page = new Function(...Object.keys(deps), `${script}; return { game, tableView };`)(...Object.values(deps))
     page.game.value = { phase: 'discard', wall: [], scores: [], players: [0,1].map(index => ({ id: `seat-${index}`, hand: ['3s'], melds: [{ type: 'concealed_kong', tiles: ['5t','5t','5t','5t'] }] })) }
@@ -20,7 +21,7 @@ describe('shared landscape table', () => {
   })
   it('does not lock bot orientation when initialization failed after authentication', () => {
     const hooks = {}, enter = vi.fn()
-    const deps = { ref, computed, createAnnouncer, enterLandscape: enter,
+    const deps = { ref, computed, createAnnouncer, createBotPlayback, enterLandscape: enter,
       getAuthSession: () => ({ uid: 'owner', userInfo: { nickname: '玩家' } }),
       createBotGame: () => { throw Error('failed') }, getLegalActions: () => [], appendBotResult: () => {},
       onLoad: fn => { hooks.load = fn }, onShow: fn => { hooks.show = fn }, onHide: () => {}, onUnload: () => {} }

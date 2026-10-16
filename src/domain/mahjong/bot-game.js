@@ -335,16 +335,21 @@ export function playHumanAction(source, action) {
   return game
 }
 
-export function playBotTurns(source) {
+export function stepBotTurn(source) {
   const game = clone(source)
+  if (game.phase === 'draw') draw(game)
+  else if (game.phase === 'discard' && game.players[game.current].isBot) {
+    discard(game, game.current, botDiscard(game.players[game.current]))
+  }
+  return game
+}
+
+export function playBotTurns(source) {
+  let game = clone(source)
   let steps = 0
   while (steps++ < 500 && game.phase !== 'finished') {
-    if (game.phase === 'draw') { draw(game); continue }
-    if (game.phase === 'discard' && game.players[game.current].isBot) {
-      discard(game, game.current, botDiscard(game.players[game.current]))
-      continue
-    }
-    break
+    if (game.phase !== 'draw' && !(game.phase === 'discard' && game.players[game.current].isBot)) break
+    game = stepBotTurn(game)
   }
   if (steps >= 500) throw new Error('人机回合异常终止')
   return game

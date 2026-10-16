@@ -10,7 +10,8 @@
 import { computed, ref } from 'vue'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { getAuthSession } from '../../features/auth/session.js'
-import { createBotGame, getLegalActions, playBotTurns, playHumanAction, publicBotEvents } from '../../domain/mahjong/bot-game.js'
+import { createBotGame, getLegalActions, playHumanAction, publicBotEvents } from '../../domain/mahjong/bot-game.js'
+import { createBotPlayback } from '../../features/games/bot-playback.js'
 import { appendBotResult } from '../../features/games/bot-history.js'
 import MahjongLandscapeTable from '../../components/MahjongLandscapeTable.vue'
 import { enterLandscape } from '../../features/games/landscape.js'
@@ -25,8 +26,20 @@ function startAnnouncer() {
   voice.value = announcer.state
 }
 function toggleMute() { announcer?.setMuted(!voice.value?.muted) }
-function stop() { announcer?.dispose(); announcer = null; restoreLandscape() }
+function stop() { playback.cancel(); announcer?.dispose(); announcer = null; restoreLandscape() }
 let restoreLandscape = () => {}
+const savedResults = new Set()
+const playback = createBotPlayback({
+  onState(state) { game.value = state; persist() },
+  onEvent(event) {
+    events.value = [...events.value.filter(item => item.sequence !== event.sequence), event].slice(-100)
+    if (event.sequence > announcedSequence && announcer) {
+      const { sequence, type, tile } = event
+      announcer.handle({ sequence, type, tile })
+      announcedSequence = event.sequence
+    }
+  },
+})
 const storageKey = uid => `mahjong-bot-active:${uid}`
 const legal = computed(() => game.value ? getLegalActions(game.value) : [])
 const tableView = computed(() => game.value ? {
@@ -42,10 +55,13 @@ const tableView = computed(() => game.value ? {
 function persist() {
   if (!ownerId.value || !game.value) return
   uni.setStorageSync(storageKey(ownerId.value), game.value)
-  if (game.value.phase === 'finished') appendBotResult(ownerId.value, {
-    id: game.value.id, score: game.value.scores[0], won: game.value.players[0].won,
-    finishedAt: game.value.finishedAt, name: game.value.players[0].name,
-  })
+  if (game.value.phase === 'finished' && !savedResults.has(game.value.id)) {
+    appendBotResult(ownerId.value, {
+      id: game.value.id, score: game.value.scores[0], won: game.value.players[0].won,
+      finishedAt: game.value.finishedAt, name: game.value.players[0].name,
+    })
+    savedResults.add(game.value.id)
+  }
 }
 function start() {
   const session = getAuthSession()
@@ -55,35 +71,32 @@ function start() {
   game.value = saved?.players?.[0]?.id === 'seat-0' && saved.phase !== 'finished'
     ? saved : createBotGame({ humanName: session.userInfo.nickname || '玩家' })
   announcedSequence = game.value.publicSequence || 0
+  events.value = publicBotEvents(game.value)
   persist()
 }
 function act(action) {
   try {
-    game.value = playBotTurns(playHumanAction(game.value, action))
-    events.value = publicBotEvents(game.value)
-    for (const { sequence, type, tile } of events.value) {
-      if (sequence > announcedSequence && announcer) {
-        announcer.handle({ sequence, type, tile })
-        announcedSequence = sequence
-      }
-    }
+    game.value = playHumanAction(game.value, action)
     persist()
+    playback.start(game.value)
   } catch (error) { uni.showToast({ title: error?.message || '操作失败', icon: 'none' }) }
 }
 function newMatch() {
   if (!ownerId.value) return
+  playback.cancel()
   game.value = createBotGame({ humanName: getAuthSession().userInfo.nickname || '玩家' })
   events.value = []
   announcedSequence = 0
   startAnnouncer()
   persist()
+  playback.start(game.value)
 }
 function confirmRestart() {
   uni.showModal({ title: '重新开局', content: '当前未完成的对局将被替换，确定吗？', success: result => { if (result.confirm) newMatch() } })
 }
 function leave() { stop(); uni.navigateBack({ fail: () => uni.switchTab({ url: '/pages/games/index' }) }) }
 onLoad(() => { try { start() } catch (error) { restoreLandscape(); uni.showToast({ title: error?.message || '对局加载失败', icon: 'none' }) } })
-onShow(() => { if (game.value) { startAnnouncer(); restoreLandscape = enterLandscape() } })
+onShow(() => { if (game.value) { startAnnouncer(); restoreLandscape = enterLandscape(); playback.start(game.value, { skipHistory: true }) } })
 onHide(stop)
 onUnload(stop)
 </script>
