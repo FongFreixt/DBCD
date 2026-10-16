@@ -26,10 +26,10 @@ export function createBotPlayback({ clock = globalThis, onState = () => {}, onEv
       seen = event.sequence
       onEvent(event)
       // Give every public callout its own visible interval, including multi-wins.
-      if (pending.length || event.type !== 'discard') {
-        later(() => pump(token), PAUSE, token)
-        return
-      }
+      // A following draw may immediately win or kong, so even a discard must
+      // finish its visible interval before another operation can publish.
+      later(() => pump(token), PAUSE, token)
+      return
     }
     if (game.phase !== 'draw' && !(game.phase === 'discard' && game.players[game.current].isBot)) return
     const step = () => {

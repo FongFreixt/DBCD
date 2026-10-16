@@ -43,6 +43,28 @@ it('cancel and restart invalidate old timers even if the clock delivers cancelle
   callbacks[2]()
   expect(events.filter(event => event.type === 'discard')).toHaveLength(1)
 })
+it.each([
+  ['win', ['1t', '2t', '3t', '4t', '5t', '6t', '7t', '8t', '9t', '1s', '2s', '3s', '5s']],
+  ['kong', ['5s', '5s', '5s', '1t', '2t', '4t', '6t', '8t', '9t', '1s', '2s', '4s', '7s']],
+])('keeps a discard visible before the next seat draw emits %s', (type, hand) => {
+  vi.useFakeTimers()
+  const game = ready(7), events = []
+  game.current = 1; game.phase = 'discard'
+  game.players[1].missingSuit = 'w'
+  game.players[1].hand = ['1w', '2w', '3w', '4w', '5w', '6w', '7w', '8w', '9w', '1t', '3t', '5t', '7t', '9t']
+  game.players[2].missingSuit = 'w'; game.players[2].hand = hand
+  game.wall.push('5s')
+  const playback = createBotPlayback({ clock, onEvent: event => events.push(event) })
+  playback.start(game)
+  vi.advanceTimersByTime(2000)
+  expect(events.map(event => event.type)).toEqual(['discard'])
+  vi.advanceTimersByTime(1999)
+  expect(events.map(event => event.type)).toEqual(['discard'])
+  vi.advanceTimersByTime(1)
+  expect(events.map(event => event.type)).toEqual(['discard', type])
+  if (type === 'kong') expect(events[1]).not.toHaveProperty('tile')
+  playback.cancel()
+})
 it('delivers public pung, kong and win callouts once including human actions', () => {
   vi.useFakeTimers()
   const game = createBotGame({ humanName: '玩家' })
