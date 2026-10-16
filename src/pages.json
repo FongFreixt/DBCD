@@ -10,11 +10,15 @@
     },
     {
       "path": "pages/rooms/match",
-      "style": { "navigationBarTitleText": "联机对局" }
+      "style": { "navigationBarTitleText": "联机对局", "navigationStyle": "custom", "disableScroll": true }
     },
     {
       "path": "pages/games/index",
       "style": { "navigationBarTitleText": "牌局" }
+    },
+    {
+      "path": "pages/games/bot-match",
+      "style": { "navigationBarTitleText": "人机对局", "navigationStyle": "custom", "disableScroll": true }
     },
     {
       "path": "pages/stats/index",

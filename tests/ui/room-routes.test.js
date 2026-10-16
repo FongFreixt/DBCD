@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ref, computed } from 'vue'
 import pages from '../../src/pages.json'
+import { enterLandscape } from '../../src/features/games/landscape.js'
 
 const read = name => readFileSync(new URL(`../../src/pages/${name}.vue`, import.meta.url), 'utf8')
 function mountPage(name, bindings) {
@@ -10,7 +11,7 @@ function mountPage(name, bindings) {
   const api = { joinRoom: vi.fn(async () => ({})), createRoom: vi.fn(), setReady: vi.fn(async () => ({})), startRoom: vi.fn(async () => ({})) }
   const state = { status: 'connected', snapshot: { code: 'ABCD2345', hostUid: 'a', status: 'lobby', seats: [{ uid: 'a', ready: false }] } }
   const session = { state, events: [], connect: vi.fn(async () => state.snapshot), submit: vi.fn(), stop: vi.fn() }
-  const deps = { ref, computed, getRoomApi: () => api, createRoomSession: () => session,
+  const deps = { ref, computed, enterLandscape, getRoomApi: () => api, createRoomSession: () => session,
     requireAuth: () => true, getAuthSession: () => ({ uid: 'a', userInfo: { nickname: '甲' } }),
     onLoad: fn => { hooks.load = fn }, onShow: fn => { hooks.show = fn },
     onHide: fn => { hooks.hide = fn }, onUnload: fn => { hooks.unload = fn } }

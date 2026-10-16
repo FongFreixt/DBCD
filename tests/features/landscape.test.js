@@ -1,0 +1,99 @@
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { ref, computed, reactive, watch, nextTick, effectScope } from 'vue'
+import { tileImage, tileLabel, backImage } from '../../src/features/games/tile-assets.js'
+import { readFileSync } from 'node:fs'
+import { relativeSeat, enterLandscape } from '../../src/features/games/landscape.js'
+const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+
+describe('shared landscape table', () => {
+  it('places every viewer below, next seat right, opposite above, prior seat left', () => {
+    for (let viewer = 0; viewer < 4; viewer++) {
+      expect([0, 1, 2, 3].map(offset => relativeSeat((viewer + offset) % 4, viewer))).toEqual(['bottom', 'right', 'top', 'left'])
+    }
+  })
+  it('restores prior orientation and fullscreen once on exit', () => {
+    const screen = { lockOrientation: vi.fn() }
+    const navigator = { isFullscreen: () => false, setFullscreen: vi.fn() }
+    const cleanup = enterLandscape({ screen, navigator }, { screen: { orientation: { type: 'portrait-secondary' } } })
+    expect(screen.lockOrientation).toHaveBeenCalledWith('landscape-primary')
+    expect(navigator.setFullscreen).toHaveBeenCalledWith(true)
+    cleanup(); cleanup()
+    expect(screen.lockOrientation.mock.calls).toEqual([['landscape-primary'], ['portrait-secondary']])
+    expect(navigator.setFullscreen.mock.calls).toEqual([[true], [false]])
+  })
+  it('is safe without App APIs and rolls back partial entry failure', () => {
+    expect(() => enterLandscape(null)()).not.toThrow()
+    const screen = { lockOrientation: vi.fn() }
+    const navigator = { isFullscreen: () => false, setFullscreen: vi.fn().mockImplementationOnce(() => { throw Error('denied') }) }
+    expect(() => enterLandscape({ screen, navigator })()).not.toThrow()
+    expect(screen.lockOrientation).toHaveBeenLastCalledWith('portrait-primary')
+  })
+  it('uses the supported uni device direction in an App service without a DOM screen', () => {
+    const screen = { lockOrientation: vi.fn() }
+    enterLandscape({ screen }, { uni: { getDeviceInfo: () => ({ deviceOrientation: 'landscape' }) } })()
+    expect(screen.lockOrientation.mock.calls).toEqual([['landscape-primary'], ['landscape-primary']])
+  })
+  it('renders image fallback, safe areas, 44px actions and reduced motion', () => {
+    const source = read('../../src/components/MahjongLandscapeTable.vue')
+    for (const text of ['@error=', 'tileLabel(', 'safe-area-inset-left', 'min-height: 44px', 'min-width: 44px', 'prefers-reduced-motion', 'relativeSeat(', '10', 'aria-live']) expect(source).toContain(text)
+    expect(source).not.toContain('event-rail')
+    expect(source).toContain('watch(')
+    expect(source).toContain('1800')
+    expect(source).toContain('v-if="!failedBack"')
+    expect(source).toContain('view?.lastDiscard')
+  })
+  it('both routes use the shared table and restore orientation on unload', () => {
+    for (const page of ['../../src/pages/rooms/match.vue', '../../src/pages/games/bot-match.vue']) {
+      const source = read(page)
+      expect(source).toContain('<MahjongLandscapeTable')
+      expect(source).toContain('enterLandscape')
+      expect(source).toContain('onUnload')
+      expect(source).toContain('restoreLandscape')
+    }
+  })
+  it('restores the App screen when a connected route unloads or connection fails', async () => {
+    vi.useFakeTimers()
+    for (const fail of [false, true]) {
+      const screen = { lockOrientation: vi.fn() }, navigator = { isFullscreen: () => false, setFullscreen: vi.fn() }
+      vi.stubGlobal('plus', { screen, navigator })
+      const hooks = {}, session = { state: { status: 'connected', snapshot: null }, events: [], connect: async () => { if (fail) throw Error('offline') }, stop: vi.fn() }
+      const deps = { ref, enterLandscape, requireAuth: () => true, createRoomSession: () => session,
+        onLoad: fn => { hooks.load = fn }, onShow: fn => { hooks.show = fn }, onHide: fn => { hooks.hide = fn }, onUnload: fn => { hooks.unload = fn } }
+      const script = read('../../src/pages/rooms/match.vue').match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '')
+      new Function(...Object.keys(deps), script)(...Object.values(deps))
+      hooks.load({ roomCode: 'ABCD2345' })
+      await hooks.show()
+      if (!fail) expect(navigator.setFullscreen).toHaveBeenLastCalledWith(true)
+      hooks.unload()
+      expect(screen.lockOrientation.mock.calls).toEqual([['landscape-primary'], ['portrait-primary']])
+      expect(navigator.setFullscreen).toHaveBeenLastCalledWith(false)
+      expect(vi.getTimerCount()).toBe(0)
+    }
+  })
+  it('keeps discard intents on the hand and expires both seat and center alerts without replay', async () => {
+    vi.useFakeTimers()
+    const props = reactive({ view: { players: [{uid:'a',handCount:13},{uid:'b',hand:['3s','2t','9w','1w']}] }, events: [], legalActions: [{type:'discard',tile:'2t'},{type:'pass'}] })
+    let unmount
+    const deps = { computed, reactive, ref, watch, relativeSeat, tileImage, tileLabel, backImage, defineProps: () => props, defineEmits: () => {}, onUnmounted: fn => { unmount = fn } }
+    const script = read('../../src/components/MahjongLandscapeTable.vue').match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '')
+    const scope = effectScope()
+    const table = scope.run(() => new Function(...Object.keys(deps), `${script}; return { hand, decisions, viewer, alertVisible, seatAlert };`)(...Object.values(deps)))
+    expect(table.viewer.value).toBe(1)
+    expect(table.hand.value).toEqual(['1w','9w','2t','3s'])
+    expect(props.view.players[1].hand).toEqual(['3s','2t','9w','1w'])
+    expect(table.decisions.value).toEqual([{type:'pass'}])
+    props.events = [{ sequence:1, type:'pung', actorUid:'a', tile:'2t' }]
+    await nextTick()
+    expect(table.alertVisible.value).toBe(true)
+    expect(table.seatAlert(0)).toBe('碰 2筒')
+    vi.advanceTimersByTime(1800)
+    expect(table.alertVisible.value).toBe(false)
+    expect(table.seatAlert(0)).toBe('')
+    props.events = [{ sequence:1, type:'pung', actorUid:'a', tile:'2t' }]
+    await nextTick()
+    expect(table.alertVisible.value).toBe(false)
+    unmount(); scope.stop()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
