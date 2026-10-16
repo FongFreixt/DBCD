@@ -22,6 +22,36 @@ function mountPage(name, bindings) {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
 describe('online room pages', () => {
+  it('keeps an explicit return in the lobby and offers return to the active match', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('uni', { redirectTo: vi.fn() })
+    const match = mountPage('rooms/match', 'backToRoom')
+    match.hooks.load({ roomCode: 'ABCD2345' })
+    match.page.backToRoom()
+    expect(uni.redirectTo).toHaveBeenLastCalledWith({ url: '/pages/rooms/lobby?roomCode=ABCD2345&stayInRoom=1' })
+    uni.redirectTo.mockClear()
+    const h = mountPage('rooms/lobby', 'sync, enterMatch, canStart')
+    h.session.state.snapshot.status = 'playing'
+    h.hooks.load({ roomCode: 'ABCD2345', stayInRoom: '1' })
+    await h.hooks.show()
+    h.page.sync()
+    expect(uni.redirectTo).not.toHaveBeenCalled()
+    expect(h.page.canStart.value).toBe(false)
+    expect(read('rooms/lobby')).toContain('@click="enterMatch"')
+    h.page.enterMatch()
+    expect(uni.redirectTo).toHaveBeenLastCalledWith(expect.objectContaining({ url: '/pages/rooms/match?roomCode=ABCD2345' }))
+    h.hooks.unload()
+  })
+  it.each(['playing', 'finished'])('automatically re-enters a %s room without explicit return intent', async status => {
+    vi.useFakeTimers()
+    vi.stubGlobal('uni', { redirectTo: vi.fn() })
+    const h = mountPage('rooms/lobby', 'sync')
+    h.session.state.snapshot.status = status
+    h.hooks.load({ roomCode: 'ABCD2345' })
+    await h.hooks.show()
+    expect(uni.redirectTo).toHaveBeenCalledTimes(1)
+    h.hooks.unload()
+  })
   it('keeps public events synchronized across reconnect without starting audio', async () => {
     vi.useFakeTimers()
     vi.stubGlobal('uni', { createInnerAudioContext: vi.fn() })

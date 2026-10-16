@@ -10,6 +10,39 @@ const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
 describe('shared landscape table', () => {
+  it('shows every new batched action in sequence without replaying reconnect history or blocking state', async () => {
+    vi.useFakeTimers()
+    const props = reactive({ view: { players: [{ hand: [] }, {}, {}, {}], wallCount: 50 }, events: [{ sequence: 10, type: 'win', actorSeat: 0 }], legalActions: [] })
+    let unmount
+    const deps = { computed, reactive, ref, watch, relativeSeat, tileImage, tileLabel, backImage, describeAnnouncement, announcementType, defineProps: () => props, defineEmits: () => {}, onUnmounted: fn => { unmount = fn } }
+    const script = read('../../src/components/MahjongLandscapeTable.vue').match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '')
+    const scope = effectScope()
+    const table = scope.run(() => new Function(...Object.keys(deps), `${script}; return { latest, alertVisible, seatAlert, decisions };`)(...Object.values(deps)))
+    expect(table.alertVisible.value).toBe(false)
+    props.events = [...props.events, { sequence: 11, type: 'kong', actorSeat: 1, tile: '2t' }, { sequence: 12, type: 'draw', actorSeat: 1 }]
+    props.view.wallCount = 49
+    props.legalActions = [{ type: 'pass' }]
+    await nextTick()
+    expect(table.seatAlert(1)).toBe('杠 2筒')
+    expect(table.decisions.value).toEqual([{ type: 'pass' }])
+    props.events = [...props.events, { sequence: 13, type: 'discard_win', actorSeat: 2 }, { sequence: 14, type: 'discard_win', actorSeat: 3 }, { sequence: 15, type: 'claim_response', actorSeat: 3 }]
+    await nextTick()
+    expect(table.latest.value.sequence).toBe(11)
+    vi.advanceTimersByTime(1800)
+    expect(table.seatAlert(2)).toBe('胡')
+    vi.advanceTimersByTime(1800)
+    expect(table.seatAlert(3)).toBe('胡')
+    vi.advanceTimersByTime(1800)
+    expect(table.alertVisible.value).toBe(false)
+    props.events = props.events.map(event => ({ ...event }))
+    await nextTick()
+    expect(table.alertVisible.value).toBe(false)
+    props.events.push({ sequence: 16, type: 'pung', actorSeat: 0 })
+    await nextTick()
+    expect(table.seatAlert(0)).toBe('碰')
+    unmount(); scope.stop()
+    expect(vi.getTimerCount()).toBe(0)
+  })
   it('runs bot entry and restart without constructing audio or requesting voice assets', () => {
     vi.useFakeTimers()
     const hooks = {}, audio = vi.fn(), restore = vi.fn()

@@ -32,15 +32,35 @@ const failed = reactive({}), failedBack = ref(false), showHistory = ref(false)
 const viewer = computed(() => props.view?.players?.findIndex(player => Array.isArray(player.hand)) ?? 0)
 const hand = computed(() => [...(props.view?.players?.[viewer.value]?.hand || [])].sort((a, b) => ['w', 't', 's'].indexOf(a[1]) - ['w', 't', 's'].indexOf(b[1]) || Number(a[0]) - Number(b[0])))
 const decisions = computed(() => props.legalActions.filter(action => action.type !== 'discard'))
-const latest = computed(() => props.events.at(-1))
+const latest = ref(null)
 const alertVisible = ref(false)
 let alertTimer
-watch(() => latest.value?.sequence ?? latest.value?.id, () => {
-  clearTimeout(alertTimer)
+const eventKey = event => event.sequence ?? event.id
+const seen = new Set(props.events.map(eventKey))
+const alerts = []
+function showNextAlert() {
+  latest.value = alerts.shift() || null
   alertVisible.value = Boolean(latest.value)
-  alertTimer = setTimeout(() => { alertVisible.value = false }, 1800)
-}, { immediate: true })
-onUnmounted(() => clearTimeout(alertTimer))
+  if (latest.value) alertTimer = setTimeout(() => {
+    alertTimer = undefined
+    showNextAlert()
+  }, 1800)
+}
+watch(() => props.events.map(event => event), events => {
+  if (!events.length) {
+    clearTimeout(alertTimer); alertTimer = undefined
+    alerts.length = 0; seen.clear(); latest.value = null; alertVisible.value = false
+    return
+  }
+  for (const event of [...events].sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0))) {
+    const key = eventKey(event)
+    if (seen.has(key)) continue
+    seen.add(key)
+    if (describeAnnouncement(event)) alerts.push(event)
+  }
+  if (!alertTimer) showNextAlert()
+})
+onUnmounted(() => { clearTimeout(alertTimer); alerts.length = 0 })
 const canDiscard = tile => props.legalActions.some(action => action.type === 'discard' && action.tile === tile)
 const eventSeat = event => event?.actorSeat ?? event?.seat ?? event?.actor ?? props.view?.players?.findIndex(player => player.uid === event?.actorUid) ?? 0
 const actionLabel = action => describeAnnouncement(action)?.caption || `${({ select_suit: '定缺', pass: '过', draw: '摸牌', finished: '本局结束' })[action.type] || '公开动作'}${action.suit ? { w: '万', t: '筒', s: '条' }[action.suit] : ''}${action.tile ? ` ${tileLabel(action.tile)}` : ''}`

@@ -18,7 +18,8 @@
           <text>{{ seat ? (seat.ready ? '已准备' : '未准备') : '空位' }}{{ seat?.uid === view.hostUid ? ' · 房主' : '' }}</text>
         </view>
       </view>
-      <button :disabled="busy || syncStatus !== 'connected'" @click="ready">{{ ownSeat?.ready ? '取消准备' : '准备' }}</button>
+      <button v-if="view.status !== 'lobby'" :disabled="syncStatus !== 'connected'" @click="enterMatch">返回对局</button>
+      <button v-if="view.status === 'lobby'" :disabled="busy || syncStatus !== 'connected'" @click="ready">{{ ownSeat?.ready ? '取消准备' : '准备' }}</button>
       <button v-if="view.hostUid === uid" :disabled="!canStart || busy" @click="start">开始对局</button>
       <text class="hint">四人全部准备后才能开始</text>
     </template>
@@ -39,9 +40,9 @@ const roomCode = ref(''), baseScore = ref(6), busy = ref(false), message = ref('
 const view = ref(null), syncStatus = ref('stopped'), uid = ref('')
 const seats = computed(() => Array.from({ length: 4 }, (_, index) => view.value?.seats?.[index] || null))
 const ownSeat = computed(() => view.value?.seats?.find(seat => seat.uid === uid.value))
-const canStart = computed(() => syncStatus.value === 'connected' && view.value?.hostUid === uid.value &&
+const canStart = computed(() => syncStatus.value === 'connected' && view.value?.status === 'lobby' && view.value?.hostUid === uid.value &&
   view.value?.seats?.length === 4 && view.value.seats.every(seat => seat.ready))
-let api, session, timer, active = false, moving = false, generation = 0
+let api, session, timer, active = false, moving = false, generation = 0, stayInRoom = false
 function seatName(seat) {
   return seat.nickname || (seat.uid === uid.value ? (getAuthSession().userInfo?.nickname || '我') : seat.uid)
 }
@@ -55,10 +56,12 @@ function sync() {
   if (!active || !session) return
   view.value = session.state.snapshot ? { ...session.state.snapshot } : null
   syncStatus.value = session.state.status
-  if (view.value && ['playing', 'finished'].includes(view.value.status) && !moving) {
-    moving = true
-    uni.redirectTo({ url: `/pages/rooms/match?roomCode=${encodeURIComponent(roomCode.value)}`, fail: () => { moving = false } })
-  }
+  if (view.value && ['playing', 'finished'].includes(view.value.status) && !stayInRoom) enterMatch()
+}
+function enterMatch() {
+  if (moving || syncStatus.value !== 'connected') return
+  moving = true
+  uni.redirectTo({ url: `/pages/rooms/match?roomCode=${encodeURIComponent(roomCode.value)}`, fail: () => { moving = false } })
 }
 async function run(operation) {
   if (busy.value || !active) return
@@ -109,7 +112,7 @@ function start() {
   return run(async token => { await api.startRoom({ roomCode: roomCode.value }); await connect(roomCode.value, token) })
 }
 function stop() { active = false; generation++; busy.value = false; clearInterval(timer); timer = null; session?.stop() }
-onLoad(options => { roomCode.value = String(options.roomCode || '') })
+onLoad(options => { roomCode.value = String(options.roomCode || ''); stayInRoom = options.stayInRoom === '1' })
 onShow(async () => {
   active = true; moving = false
   clearInterval(timer)

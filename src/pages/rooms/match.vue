@@ -35,7 +35,7 @@ async function onAction(action) {
 }
 function stop() { active = false; generation++; busy.value = false; clearInterval(timer); timer = null; session?.stop(); restoreLandscape() }
 function backToRoom() {
-  uni.redirectTo({ url: `/pages/rooms/lobby?roomCode=${encodeURIComponent(roomCode.value)}` })
+  uni.redirectTo({ url: `/pages/rooms/lobby?roomCode=${encodeURIComponent(roomCode.value)}&stayInRoom=1` })
 }
 onLoad(options => { roomCode.value = String(options.roomCode || '') })
 onShow(async () => {
