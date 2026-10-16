@@ -5,7 +5,7 @@
       <view class="seat-caption"><text>{{ player.name || (index === viewer ? '我' : `牌友${index + 1}`) }}</text><text>{{ view.scores?.[index] ?? 0 }} 分{{ player.won ? ' · 已胡' : '' }}</text></view>
       <text v-if="seatAlert(index)" class="seat-alert" aria-live="polite">{{ seatAlert(index) }}</text>
       <view v-if="index !== viewer" class="hidden-hand" :aria-label="`暗牌 ${player.handCount ?? 0} 张`"><template v-if="!failedBack"><image v-for="n in Math.min(player.handCount ?? 0, 14)" :key="n" class="back-tile" :src="backImage" mode="aspectFit" @error="failedBack = true" /></template><text v-else>暗牌 {{ player.handCount }} 张</text></view>
-      <view class="melds"><view v-for="(meld, m) in player.melds || []" :key="m" class="meld"><view v-for="(tile, t) in meld.tiles || []" :key="t" class="public-tile"><image v-if="tileImage(tile) && !failed[tile]" :src="tileImage(tile)" :aria-label="tileLabel(tile)" mode="aspectFit" @error="failed[tile] = true" /><text v-else>{{ tileLabel(tile) }}</text></view></view></view>
+      <view class="melds"><view v-for="(meld, m) in player.melds || []" :key="m" class="meld"><view v-for="(tile, t) in meld.tiles || []" :key="t" class="public-tile"><template v-if="tile === null"><image v-if="!failedBack" :src="backImage" aria-label="暗杠牌" mode="aspectFit" @error="failedBack = true" /><text v-else>暗牌</text></template><image v-else-if="tileImage(tile) && !failed[tile]" :src="tileImage(tile)" :aria-label="tileLabel(tile)" mode="aspectFit" @error="failed[tile] = true" /><text v-else>{{ tileLabel(tile) }}</text></view></view></view>
     </view>
     <view class="table-center">
       <view class="center-status"><text>余牌 {{ view?.wallCount ?? 0 }}</text><text v-if="view?.phase === 'finished'">本局结束</text><text v-else-if="view?.phase === 'select_suit'">请先定缺</text><text v-else>{{ busy ? '正在确认' : '血战到底' }}</text><text v-if="view?.countdown != null" class="timer" :class="{ urgent: view.countdown <= 3 }" :aria-label="`决策剩余 ${view.countdown} 秒，共10秒`">{{ view.countdown }}<text class="timer-unit">秒</text></text><view v-if="view?.lastDiscard" class="snapshot-discard" :aria-label="`最新出牌 ${tileLabel(view.lastDiscard.tile)}`"><image v-if="tileImage(view.lastDiscard.tile) && !failed[view.lastDiscard.tile]" :src="tileImage(view.lastDiscard.tile)" mode="aspectFit" @error="failed[view.lastDiscard.tile] = true" /><text v-else>{{ tileLabel(view.lastDiscard.tile) }}</text></view></view>
@@ -26,7 +26,7 @@
 import { computed, reactive, ref, watch, onUnmounted } from 'vue'
 import { relativeSeat } from '../features/games/landscape.js'
 import { tileImage, tileLabel, backImage } from '../features/games/tile-assets.js'
-import { announcement as describeAnnouncement } from '../features/games/announcer.js'
+import { announcement as describeAnnouncement, announcementType } from '../features/games/announcer.js'
 const props = defineProps({ view: Object, events: { type: Array, default: () => [] }, legalActions: { type: Array, default: () => [] }, busy: Boolean, announcement: Object })
 defineEmits(['action', 'toggle-mute'])
 const failed = reactive({}), failedBack = ref(false), showHistory = ref(false)
@@ -45,7 +45,7 @@ onUnmounted(() => clearTimeout(alertTimer))
 const canDiscard = tile => props.legalActions.some(action => action.type === 'discard' && action.tile === tile)
 const eventSeat = event => event?.actorSeat ?? event?.seat ?? event?.actor ?? props.view?.players?.findIndex(player => player.uid === event?.actorUid) ?? 0
 const actionLabel = action => describeAnnouncement(action)?.caption || `${({ select_suit: '定缺', pass: '过', draw: '摸牌', finished: '本局结束' })[action.type] || '公开动作'}${action.suit ? { w: '万', t: '筒', s: '条' }[action.suit] : ''}${action.tile ? ` ${tileLabel(action.tile)}` : ''}`
-const seatAlert = index => alertVisible.value && ['pung', 'kong', 'win'].includes(latest.value?.type) && eventSeat(latest.value) === index ? actionLabel(latest.value) : ''
+const seatAlert = index => alertVisible.value && ['pung', 'kong', 'win'].includes(announcementType(latest.value?.type)) && eventSeat(latest.value) === index ? actionLabel(latest.value) : ''
 </script>
 
 <style scoped>

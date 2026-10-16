@@ -10,7 +10,7 @@
 import { computed, ref } from 'vue'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { getAuthSession } from '../../features/auth/session.js'
-import { createBotGame, getLegalActions, playBotTurns, playHumanAction } from '../../domain/mahjong/bot-game.js'
+import { createBotGame, getLegalActions, playBotTurns, playHumanAction, publicBotEvents } from '../../domain/mahjong/bot-game.js'
 import { appendBotResult } from '../../features/games/bot-history.js'
 import MahjongLandscapeTable from '../../components/MahjongLandscapeTable.vue'
 import { enterLandscape } from '../../features/games/landscape.js'
@@ -33,7 +33,9 @@ const tableView = computed(() => game.value ? {
   phase: game.value.phase, current: game.value.current, wallCount: game.value.wall.length, scores: game.value.scores, lastDiscard: game.value.lastDiscard,
   players: game.value.players.map((player, index) => {
     const { hand, ...publicPlayer } = player
-    return { ...publicPlayer, handCount: hand.length, ...(index === 0 ? { hand: [...hand] } : {}) }
+    return { ...publicPlayer, melds: player.melds.map(meld => ({ ...meld,
+      tiles: index !== 0 && meld.type === 'concealed_kong' ? meld.tiles.map(() => null) : [...meld.tiles],
+    })), handCount: hand.length, ...(index === 0 ? { hand: [...hand] } : {}) }
   }),
 } : null)
 
@@ -58,7 +60,7 @@ function start() {
 function act(action) {
   try {
     game.value = playBotTurns(playHumanAction(game.value, action))
-    events.value = [...(game.value.publicEvents || [])]
+    events.value = publicBotEvents(game.value)
     for (const { sequence, type, tile } of events.value) {
       if (sequence > announcedSequence && announcer) {
         announcer.handle({ sequence, type, tile })

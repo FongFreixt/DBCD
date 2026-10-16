@@ -57,6 +57,18 @@ function privateSafe(view, uid) {
 }
 
 describe('secure online room service', () => {
+  it('redacts stored legacy concealed kong events and melds in reconnect snapshots', async () => {
+    const ctx = await started()
+    const room = (await ctx.db.find('mahjong_rooms'))[0]
+    room.state.players[0].melds = [{ type: 'concealed_kong', tiles: ['5t','5t','5t','5t'] }]
+    room.state.events = [{ sequence: 1, type: 'kong', actorUid: 'a', at: 1000, tile: '5t', scoreEvent: { type: 'kong', kind: 'concealed' } }]
+    room.state.lastEventSequence = 1
+    await ctx.db.update('mahjong_rooms', room._id, { state: room.state })
+    const view = await ctx.service('b').snapshot({ roomCode: ctx.code })
+    expect(view.events[0]).not.toHaveProperty('tile')
+    expect(view.players[0].melds[0].tiles).toEqual([null,null,null,null])
+    expect((await ctx.service('a').snapshot({ roomCode: ctx.code })).players[0].melds[0].tiles).toEqual(['5t','5t','5t','5t'])
+  })
   it('returns server time for lobby and active countdown synchronization', async () => {
     const ctx = await lobby()
     ctx.tick(2345)

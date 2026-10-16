@@ -3,11 +3,21 @@ import { ref, computed, reactive, watch, nextTick, effectScope } from 'vue'
 import { tileImage, tileLabel, backImage } from '../../src/features/games/tile-assets.js'
 import { readFileSync } from 'node:fs'
 import { relativeSeat, enterLandscape } from '../../src/features/games/landscape.js'
-import { createAnnouncer, announcement as describeAnnouncement } from '../../src/features/games/announcer.js'
+import { createAnnouncer, announcement as describeAnnouncement, announcementType } from '../../src/features/games/announcer.js'
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
 describe('shared landscape table', () => {
+  it('projects bot concealed melds as unknown opponent tiles while keeping own faces', () => {
+    const deps = { ref, computed, onLoad: () => {}, onShow: () => {}, onHide: () => {}, onUnload: () => {} }
+    const script = read('../../src/pages/games/bot-match.vue').match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '')
+    const page = new Function(...Object.keys(deps), `${script}; return { game, tableView };`)(...Object.values(deps))
+    page.game.value = { phase: 'discard', wall: [], scores: [], players: [0,1].map(index => ({ id: `seat-${index}`, hand: ['3s'], melds: [{ type: 'concealed_kong', tiles: ['5t','5t','5t','5t'] }] })) }
+    expect(page.tableView.value.players[0].melds[0].tiles).toEqual(['5t','5t','5t','5t'])
+    expect(page.tableView.value.players[1].melds[0].tiles).toEqual([null,null,null,null])
+    expect(page.game.value.players[1].melds[0].tiles).toEqual(['5t','5t','5t','5t'])
+    expect(read('../../src/components/MahjongLandscapeTable.vue')).toContain('v-if="tile === null"')
+  })
   it('does not lock bot orientation when initialization failed after authentication', () => {
     const hooks = {}, enter = vi.fn()
     const deps = { ref, computed, createAnnouncer, enterLandscape: enter,
@@ -89,7 +99,7 @@ describe('shared landscape table', () => {
     vi.useFakeTimers()
     const props = reactive({ view: { players: [{uid:'a',handCount:13},{uid:'b',hand:['3s','2t','9w','1w']}] }, events: [], legalActions: [{type:'discard',tile:'2t'},{type:'pass'}] })
     let unmount
-    const deps = { computed, reactive, ref, watch, relativeSeat, tileImage, tileLabel, backImage, describeAnnouncement, defineProps: () => props, defineEmits: () => {}, onUnmounted: fn => { unmount = fn } }
+    const deps = { computed, reactive, ref, watch, relativeSeat, tileImage, tileLabel, backImage, describeAnnouncement, announcementType, defineProps: () => props, defineEmits: () => {}, onUnmounted: fn => { unmount = fn } }
     const script = read('../../src/components/MahjongLandscapeTable.vue').match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '')
     const scope = effectScope()
     const table = scope.run(() => new Function(...Object.keys(deps), `${script}; return { hand, decisions, viewer, alertVisible, seatAlert };`)(...Object.values(deps)))

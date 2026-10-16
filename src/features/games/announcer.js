@@ -3,7 +3,9 @@ import { reactive } from 'vue'
 
 const MUTE_KEY = 'mahjong-announcer-muted'
 const MAX_PENDING = 8
+export const announcementType = type => ['self_draw', 'discard_win', 'kong_discard', 'rob_kong'].includes(type) ? 'win' : type
 export function announcement({ type, tile } = {}) {
+  type = announcementType(type)
   const validTile = /^[1-9][wts]$/.test(tile || '')
   if (type === 'discard') return validTile ? { clip: `/static/voice/sichuan/${tile}.mp3`, caption: `打出 ${tileLabel(tile)}` } : null
   const label = { pung: '碰', kong: '杠', win: '胡' }[type]

@@ -1,11 +1,21 @@
 import { describe, it, expect, vi } from 'vitest'
 import { createAnnouncer, announcement, createSubtitleAudio } from '../../src/features/games/announcer.js'
-import { createBotGame, playHumanAction, playBotTurns } from '../../src/domain/mahjong/bot-game.js'
+import { createBotGame, playHumanAction, playBotTurns, publicBotEvents } from '../../src/domain/mahjong/bot-game.js'
 import { readFileSync } from 'node:fs'
 
 const tick = async () => { for (let i = 0; i < 10; i++) await Promise.resolve() }
 const storage = () => { const values = new Map(); return { get: key => values.get(key), set: (key, value) => values.set(key, value) } }
 describe('public move announcer', () => {
+  it.each(['self_draw','discard_win','kong_discard','rob_kong'])('announces server %s as win with sequence dedup', async type => {
+    const audio = { play: vi.fn().mockResolvedValue(), stop: vi.fn() }
+    const announcer = createAnnouncer({ audio, storage: storage() })
+    announcer.handle({ sequence: 1, type })
+    announcer.handle({ sequence: 1, type })
+    await tick()
+    expect(announcer.state.caption).toBe('胡')
+    expect(audio.play).toHaveBeenCalledExactlyOnceWith('/static/voice/sichuan/win.mp3')
+    announcer.dispose()
+  })
   it('maps all canonical tiles and public actions with shared captions', () => {
     for (const [suit, label] of Object.entries({ w: '万', t: '筒', s: '条' })) for (let rank = 1; rank <= 9; rank++) {
       expect(announcement({ type: 'discard', tile: `${rank}${suit}` })).toEqual({ clip: `/static/voice/sichuan/${rank}${suit}.mp3`, caption: `打出 ${rank}${label}` })
@@ -87,6 +97,16 @@ describe('public move announcer', () => {
 })
 
 describe('bot public event presentation', () => {
+  it('never publishes a concealed kong tile, including legacy event histories', () => {
+    let game = createBotGame({ humanName: '玩家', random: () => .3 })
+    game.phase = 'self_action'; game.players[0].missingSuit = 'w'
+    game.players[0].hand = ['1t','1t','1t','1t','2s']
+    game = playHumanAction(game, { type: 'kong', kind: 'concealed', tile: '1t' })
+    expect(game.publicEvents[0]).toEqual({ sequence: 1, type: 'kong', actorSeat: 0 })
+    game.publicEvents[0].tile = '1t'
+    expect(publicBotEvents(game)[0]).not.toHaveProperty('tile')
+    expect(game.publicEvents[0].tile).toBe('1t')
+  })
   it('publishes claim and self-win actions using the same public event vocabulary', () => {
     for (const type of ['pung', 'kong']) {
       const game = createBotGame({ humanName: '玩家', random: () => .3 })
@@ -111,7 +131,7 @@ describe('bot public event presentation', () => {
     }
     const bot = readFileSync(new URL('../../src/pages/games/bot-match.vue', import.meta.url), 'utf8')
     expect(bot).toContain('if (game.value)')
-    expect(bot).toContain('game.value.publicEvents')
+    expect(bot).toContain('publicBotEvents(game.value)')
   })
   it('publishes ordered public moves for the human and bots without private tile data', () => {
     let game = createBotGame({ humanName: '玩家', random: () => .4 })

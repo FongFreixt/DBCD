@@ -20,6 +20,21 @@ const playing = () => {
 const act = (state, uid, type, extra = {}) => applyAction(state, uid, { type, ...extra }, 1000).state
 const discard = state => act(state, 'a', 'discard', { tile: '5t' })
 
+describe('concealed kong transport privacy', () => {
+  it('redacts new and legacy concealed kong events and opponent meld faces', () => {
+    const state = playing(); state.phase = 'self_action'
+    state.players[0].hand = ['5t','5t','5t','5t','2t']
+    const next = act(state, 'a', 'kong', { tile: '5t' })
+    const event = next.events.find(event => event.type === 'kong')
+    expect(event).not.toHaveProperty('tile')
+    const legacy = { ...event, tile: '5t' }
+    expect(publicEvents([legacy])[0]).not.toHaveProperty('tile')
+    expect(viewFor(next, 'b').players[0].melds[0]).toEqual({ type: 'concealed_kong', tiles: [null,null,null,null] })
+    expect(viewFor(next, 'a').players[0].melds[0].tiles).toEqual(['5t','5t','5t','5t'])
+    expect(next.players[0].melds[0].tiles).toEqual(['5t','5t','5t','5t'])
+  })
+})
+
 describe('ten-second server decisions', () => {
   it('rejects late human actions so timeout wins at the exact deadline', () => {
     const state = playing(); state.deadlineAt = 11000

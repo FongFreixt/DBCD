@@ -21,6 +21,14 @@ const publish = (game, type, actorSeat, tile) => {
   game.publicEvents.push({ sequence: game.publicSequence, type, actorSeat, ...(tile ? { tile } : {}) })
   game.publicEvents = game.publicEvents.slice(-100)
 }
+// Sanitize saved histories from versions that exposed concealed kong tiles.
+export function publicBotEvents(game) {
+  return (game.publicEvents || []).map(({ sequence, type, actorSeat, tile }) => ({
+    sequence, type, actorSeat,
+    ...(tile && !(type === 'kong' && game.players[actorSeat]?.melds.some(meld =>
+      meld.type === 'concealed_kong' && meld.tiles.includes(tile))) ? { tile } : {}),
+  }))
+}
 const nextSeat = (game, from) => {
   for (let offset = 1; offset <= 4; offset++) {
     const index = (from + offset) % 4
@@ -139,7 +147,7 @@ function performKong(game, index, tile, kind, from = null) {
   game.pending = null
   game.lastDiscard = null
   log(game, `${player.name}杠了${tile}`)
-  publish(game, 'kong', index, tile)
+  publish(game, 'kong', index, kind === 'concealed' ? null : tile)
   score(game)
 }
 

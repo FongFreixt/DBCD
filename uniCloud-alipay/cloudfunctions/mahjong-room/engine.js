@@ -131,7 +131,7 @@ function kong(state, index, tile, kind, from, now) {
     player.melds.push({ type: `${kind}_kong`, tiles: Array(4).fill(tile) })
   }
   player.lastKongId = `kong-${++state.kongSerial}`
-  emit(state, 'kong', player.uid, now, tile, { type: 'kong', kind, kongId: player.lastKongId,
+  emit(state, 'kong', player.uid, now, kind === 'concealed' ? null : tile, { type: 'kong', kind, kongId: player.lastKongId,
     actorId: player.uid, activePlayerIds: active(state), ...(kind === 'point' ? { fromPlayerId: state.players[from].uid } : {}) })
   state.current = index; state.pending = null; score(state); draw(state, now)
 }
@@ -254,8 +254,8 @@ function advanceTimeouts(source, now) {
 
 // Explicit allowlist for snapshot/event transports. Draws never expose tile identities.
 function publicEvents(events) {
-  return events.map(({ sequence, type, actorUid, at, tile }) => ({ sequence, type, actorUid, at,
-    ...(tile && type !== 'draw' ? { tile } : {}) }))
+  return events.map(({ sequence, type, actorUid, at, tile, scoreEvent }) => ({ sequence, type, actorUid, at,
+    ...(tile && type !== 'draw' && !(type === 'kong' && scoreEvent?.kind === 'concealed') ? { tile } : {}) }))
 }
 
 function viewFor(state, uid) {
@@ -266,7 +266,9 @@ function viewFor(state, uid) {
     wallCount: state.wall.length, lastEventSequence: state.lastEventSequence,
     lastDiscard: clone(state.lastDiscard), scores: [...state.scores], finishedAt: state.finishedAt,
     players: state.players.map(player => ({
-      uid: player.uid, handCount: player.hand.length, melds: clone(player.melds),
+      uid: player.uid, handCount: player.hand.length, melds: player.melds.map(meld => ({ ...clone(meld),
+        tiles: player.uid !== uid && meld.type === 'concealed_kong' ? meld.tiles.map(() => null) : [...meld.tiles],
+      })),
       discards: [...player.discards], missingSuit: player.missingSuit,
       won: player.won, winOrder: player.winOrder,
       ...(player.uid === uid ? { hand: [...player.hand] } : {}),
