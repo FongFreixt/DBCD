@@ -1,5 +1,5 @@
 <template>
-  <MahjongLandscapeTable :view="tableView" :events="events" :legal-actions="legal" @action="act">
+  <MahjongLandscapeTable :view="tableView" :events="events" :announcement="voice" :legal-actions="legal" @toggle-mute="toggleMute" @action="act">
     <template #tools><button @click="leave">返回</button><button @click="confirmRestart">重新开局</button></template>
     <template #actions><button v-if="game?.phase === 'finished'" @click="newMatch">再开一局</button></template>
     <template #status><text class="practice-status">{{ game?.phase === 'finished' ? '本局结束，人机战绩已保存' : '本地练习 · 点击手牌打出' }}</text></template>
@@ -14,8 +14,18 @@ import { createBotGame, getLegalActions, playBotTurns, playHumanAction } from '.
 import { appendBotResult } from '../../features/games/bot-history.js'
 import MahjongLandscapeTable from '../../components/MahjongLandscapeTable.vue'
 import { enterLandscape } from '../../features/games/landscape.js'
+import { createAnnouncer } from '../../features/games/announcer.js'
 
 const game = ref(null), ownerId = ref(''), events = ref([])
+const voice = ref(null)
+let announcer, announcedSequence = -1
+function startAnnouncer() {
+  announcer?.dispose()
+  announcer = createAnnouncer()
+  voice.value = announcer.state
+}
+function toggleMute() { announcer?.setMuted(!voice.value?.muted) }
+function stop() { announcer?.dispose(); announcer = null; restoreLandscape() }
 let restoreLandscape = () => {}
 const storageKey = uid => `mahjong-bot-active:${uid}`
 const legal = computed(() => game.value ? getLegalActions(game.value) : [])
@@ -42,12 +52,19 @@ function start() {
   const saved = uni.getStorageSync(storageKey(session.uid))
   game.value = saved?.players?.[0]?.id === 'seat-0' && saved.phase !== 'finished'
     ? saved : createBotGame({ humanName: session.userInfo.nickname || '玩家' })
+  announcedSequence = game.value.publicSequence || 0
   persist()
 }
 function act(action) {
   try {
     game.value = playBotTurns(playHumanAction(game.value, action))
-    if (game.value.lastDiscard) events.value = [{ ...game.value.lastDiscard, type: 'discard', actorSeat: game.value.lastDiscard.from, sequence: Date.now() }]
+    events.value = [...(game.value.publicEvents || [])]
+    for (const { sequence, type, tile } of events.value) {
+      if (sequence > announcedSequence && announcer) {
+        announcer.handle({ sequence, type, tile })
+        announcedSequence = sequence
+      }
+    }
     persist()
   } catch (error) { uni.showToast({ title: error?.message || '操作失败', icon: 'none' }) }
 }
@@ -55,16 +72,18 @@ function newMatch() {
   if (!ownerId.value) return
   game.value = createBotGame({ humanName: getAuthSession().userInfo.nickname || '玩家' })
   events.value = []
+  announcedSequence = 0
+  startAnnouncer()
   persist()
 }
 function confirmRestart() {
   uni.showModal({ title: '重新开局', content: '当前未完成的对局将被替换，确定吗？', success: result => { if (result.confirm) newMatch() } })
 }
-function leave() { restoreLandscape(); uni.navigateBack({ fail: () => uni.switchTab({ url: '/pages/games/index' }) }) }
+function leave() { stop(); uni.navigateBack({ fail: () => uni.switchTab({ url: '/pages/games/index' }) }) }
 onLoad(() => { try { start() } catch (error) { restoreLandscape(); uni.showToast({ title: error?.message || '对局加载失败', icon: 'none' }) } })
-onShow(() => { if (ownerId.value) restoreLandscape = enterLandscape() })
-onHide(() => restoreLandscape())
-onUnload(() => restoreLandscape())
+onShow(() => { if (game.value) { startAnnouncer(); restoreLandscape = enterLandscape() } })
+onHide(stop)
+onUnload(stop)
 </script>
 
 <style scoped>

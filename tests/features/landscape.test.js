@@ -3,10 +3,24 @@ import { ref, computed, reactive, watch, nextTick, effectScope } from 'vue'
 import { tileImage, tileLabel, backImage } from '../../src/features/games/tile-assets.js'
 import { readFileSync } from 'node:fs'
 import { relativeSeat, enterLandscape } from '../../src/features/games/landscape.js'
+import { createAnnouncer, announcement as describeAnnouncement } from '../../src/features/games/announcer.js'
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
 describe('shared landscape table', () => {
+  it('does not lock bot orientation when initialization failed after authentication', () => {
+    const hooks = {}, enter = vi.fn()
+    const deps = { ref, computed, createAnnouncer, enterLandscape: enter,
+      getAuthSession: () => ({ uid: 'owner', userInfo: { nickname: '玩家' } }),
+      createBotGame: () => { throw Error('failed') }, getLegalActions: () => [], appendBotResult: () => {},
+      onLoad: fn => { hooks.load = fn }, onShow: fn => { hooks.show = fn }, onHide: () => {}, onUnload: () => {} }
+    vi.stubGlobal('uni', { getStorageSync: () => null, showToast: vi.fn() })
+    const script = read('../../src/pages/games/bot-match.vue').match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '')
+    new Function(...Object.keys(deps), script)(...Object.values(deps))
+    hooks.load(); hooks.show()
+    expect(enter).not.toHaveBeenCalled()
+    expect(uni.showToast).toHaveBeenCalled()
+  })
   it('places every viewer below, next seat right, opposite above, prior seat left', () => {
     for (let viewer = 0; viewer < 4; viewer++) {
       expect([0, 1, 2, 3].map(offset => relativeSeat((viewer + offset) % 4, viewer))).toEqual(['bottom', 'right', 'top', 'left'])
@@ -58,7 +72,7 @@ describe('shared landscape table', () => {
       const screen = { lockOrientation: vi.fn() }, navigator = { isFullscreen: () => false, setFullscreen: vi.fn() }
       vi.stubGlobal('plus', { screen, navigator })
       const hooks = {}, session = { state: { status: 'connected', snapshot: null }, events: [], connect: async () => { if (fail) throw Error('offline') }, stop: vi.fn() }
-      const deps = { ref, enterLandscape, requireAuth: () => true, createRoomSession: () => session,
+      const deps = { ref, enterLandscape, createAnnouncer, requireAuth: () => true, createRoomSession: () => session,
         onLoad: fn => { hooks.load = fn }, onShow: fn => { hooks.show = fn }, onHide: fn => { hooks.hide = fn }, onUnload: fn => { hooks.unload = fn } }
       const script = read('../../src/pages/rooms/match.vue').match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '')
       new Function(...Object.keys(deps), script)(...Object.values(deps))
@@ -75,7 +89,7 @@ describe('shared landscape table', () => {
     vi.useFakeTimers()
     const props = reactive({ view: { players: [{uid:'a',handCount:13},{uid:'b',hand:['3s','2t','9w','1w']}] }, events: [], legalActions: [{type:'discard',tile:'2t'},{type:'pass'}] })
     let unmount
-    const deps = { computed, reactive, ref, watch, relativeSeat, tileImage, tileLabel, backImage, defineProps: () => props, defineEmits: () => {}, onUnmounted: fn => { unmount = fn } }
+    const deps = { computed, reactive, ref, watch, relativeSeat, tileImage, tileLabel, backImage, describeAnnouncement, defineProps: () => props, defineEmits: () => {}, onUnmounted: fn => { unmount = fn } }
     const script = read('../../src/components/MahjongLandscapeTable.vue').match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '')
     const scope = effectScope()
     const table = scope.run(() => new Function(...Object.keys(deps), `${script}; return { hand, decisions, viewer, alertVisible, seatAlert };`)(...Object.values(deps)))

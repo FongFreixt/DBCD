@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ref, computed } from 'vue'
 import pages from '../../src/pages.json'
 import { enterLandscape } from '../../src/features/games/landscape.js'
+import { createAnnouncer } from '../../src/features/games/announcer.js'
 
 const read = name => readFileSync(new URL(`../../src/pages/${name}.vue`, import.meta.url), 'utf8')
 function mountPage(name, bindings) {
@@ -11,7 +12,7 @@ function mountPage(name, bindings) {
   const api = { joinRoom: vi.fn(async () => ({})), createRoom: vi.fn(), setReady: vi.fn(async () => ({})), startRoom: vi.fn(async () => ({})) }
   const state = { status: 'connected', snapshot: { code: 'ABCD2345', hostUid: 'a', status: 'lobby', seats: [{ uid: 'a', ready: false }] } }
   const session = { state, events: [], connect: vi.fn(async () => state.snapshot), submit: vi.fn(), stop: vi.fn() }
-  const deps = { ref, computed, enterLandscape, getRoomApi: () => api, createRoomSession: () => session,
+  const deps = { ref, computed, enterLandscape, createAnnouncer, getRoomApi: () => api, createRoomSession: () => session,
     requireAuth: () => true, getAuthSession: () => ({ uid: 'a', userInfo: { nickname: '甲' } }),
     onLoad: fn => { hooks.load = fn }, onShow: fn => { hooks.show = fn },
     onHide: fn => { hooks.hide = fn }, onUnload: fn => { hooks.unload = fn } }
@@ -21,6 +22,23 @@ function mountPage(name, bindings) {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
 describe('online room pages', () => {
+  it('updates captions once per public sequence across polling and page reconnect', async () => {
+    vi.useFakeTimers()
+    const h = mountPage('rooms/match', 'voice, sync')
+    h.hooks.load({ roomCode: 'ABCD2345' })
+    h.session.events.push({ sequence: 1, type: 'discard', tile: '3s', hand: ['secret'] })
+    await h.hooks.show()
+    expect(h.page.voice.value.caption).toBe('打出 3条')
+    h.page.voice.value.caption = 'marker'
+    h.page.sync()
+    expect(h.page.voice.value.caption).toBe('marker')
+    h.hooks.hide(); await h.hooks.show()
+    expect(h.page.voice.value.caption).toBe('')
+    h.session.events.push({ sequence: 2, type: 'pung', tile: '2t' })
+    h.page.sync()
+    expect(h.page.voice.value.caption).toBe('碰 2筒')
+    h.hooks.unload()
+  })
   it('replaces owner-entered four names with room entries and registers both routes', () => {
     for (const name of ['table/index', 'games/index']) {
       expect(read(name)).toContain('创建房间')
