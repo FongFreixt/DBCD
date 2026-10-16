@@ -22,21 +22,21 @@ function mountPage(name, bindings) {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
 describe('online room pages', () => {
-  it('updates captions once per public sequence across polling and page reconnect', async () => {
+  it('keeps public events synchronized across reconnect without starting audio', async () => {
     vi.useFakeTimers()
-    const h = mountPage('rooms/match', 'voice, sync')
+    vi.stubGlobal('uni', { createInnerAudioContext: vi.fn() })
+    const h = mountPage('rooms/match', 'events, sync')
     h.hooks.load({ roomCode: 'ABCD2345' })
     h.session.events.push({ sequence: 1, type: 'discard', tile: '3s', hand: ['secret'] })
     await h.hooks.show()
-    expect(h.page.voice.value.caption).toBe('打出 3条')
-    h.page.voice.value.caption = 'marker'
+    expect(h.page.events.value).toEqual(h.session.events)
     h.page.sync()
-    expect(h.page.voice.value.caption).toBe('marker')
+    expect(h.page.events.value).toHaveLength(1)
     h.hooks.hide(); await h.hooks.show()
-    expect(h.page.voice.value.caption).toBe('')
     h.session.events.push({ sequence: 2, type: 'pung', tile: '2t' })
     h.page.sync()
-    expect(h.page.voice.value.caption).toBe('碰 2筒')
+    expect(h.page.events.value).toEqual(h.session.events)
+    expect(uni.createInnerAudioContext).not.toHaveBeenCalled()
     h.hooks.unload()
   })
   it('replaces owner-entered four names with room entries and registers both routes', () => {

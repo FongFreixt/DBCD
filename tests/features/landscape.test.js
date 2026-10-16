@@ -4,11 +4,30 @@ import { tileImage, tileLabel, backImage } from '../../src/features/games/tile-a
 import { readFileSync } from 'node:fs'
 import { relativeSeat, enterLandscape } from '../../src/features/games/landscape.js'
 import { createBotPlayback } from '../../src/features/games/bot-playback.js'
+import { createBotGame, getLegalActions, publicBotEvents } from '../../src/domain/mahjong/bot-game.js'
 import { createAnnouncer, announcement as describeAnnouncement, announcementType } from '../../src/features/games/announcer.js'
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
 describe('shared landscape table', () => {
+  it('runs bot entry and restart without constructing audio or requesting voice assets', () => {
+    vi.useFakeTimers()
+    const hooks = {}, audio = vi.fn(), restore = vi.fn()
+    vi.stubGlobal('uni', { getStorageSync: () => null, setStorageSync: vi.fn(), createInnerAudioContext: audio })
+    const deps = { ref, computed, createBotPlayback, createBotGame, getLegalActions, publicBotEvents,
+      enterLandscape: () => restore, appendBotResult: vi.fn(),
+      getAuthSession: () => ({ uid: 'owner', userInfo: { nickname: '玩家' } }),
+      onLoad: fn => { hooks.load = fn }, onShow: fn => { hooks.show = fn },
+      onHide: fn => { hooks.hide = fn }, onUnload: fn => { hooks.unload = fn } }
+    const script = read('../../src/pages/games/bot-match.vue').match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '')
+    const page = new Function(...Object.keys(deps), `${script}; return { newMatch, events };`)(...Object.values(deps))
+    hooks.load(); hooks.show(); page.newMatch()
+    expect(audio).not.toHaveBeenCalled()
+    expect(page.events.value).toEqual([])
+    hooks.hide(); hooks.unload()
+    expect(restore).toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+  })
   it('projects bot concealed melds as unknown opponent tiles while keeping own faces', () => {
     const deps = { ref, computed, createBotPlayback, onLoad: () => {}, onShow: () => {}, onHide: () => {}, onUnload: () => {} }
     const script = read('../../src/pages/games/bot-match.vue').match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '')

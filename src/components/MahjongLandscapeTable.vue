@@ -1,6 +1,6 @@
 <template>
   <view class="landscape-table">
-    <view class="table-tools"><slot name="tools" /><button class="history-toggle" @click="showHistory = !showHistory">{{ showHistory ? '收起动态' : '最近动作' }}</button><button v-if="announcement" :aria-pressed="announcement.muted" @click="$emit('toggle-mute')">{{ announcement.muted ? '开启语音' : '静音' }}</button></view>
+    <view class="table-tools"><slot name="tools" /><button class="history-toggle" @click="showHistory = !showHistory">{{ showHistory ? '收起动态' : '最近动作' }}</button></view>
     <view v-for="(player, index) in view?.players || []" :key="player.uid || player.id || index" class="seat" :class="[`seat-${relativeSeat(index, viewer)}`, { current: index === view.current }]">
       <view class="seat-caption"><text>{{ player.name || (index === viewer ? '我' : `牌友${index + 1}`) }}</text><text>{{ view.scores?.[index] ?? 0 }} 分{{ player.won ? ' · 已胡' : '' }}</text></view>
       <text v-if="seatAlert(index)" class="seat-alert" aria-live="polite">{{ seatAlert(index) }}</text>
@@ -16,7 +16,6 @@
       <view class="action-dock"><button v-for="(action, index) in decisions" :key="index" class="legal-action" :class="{ win: action.type === 'win' }" :disabled="busy" @click="$emit('action', action)">{{ actionLabel(action) }}</button><slot name="actions" /></view>
       <view class="hand" aria-label="我的手牌"><button v-for="(tile, index) in hand" :key="`${tile}-${index}`" class="hand-tile" :class="{ playable: canDiscard(tile) }" :disabled="busy || !canDiscard(tile)" :aria-label="`${tileLabel(tile)}${canDiscard(tile) ? '，点击打出' : ''}`" @click="$emit('action', { type: 'discard', tile })"><image v-if="tileImage(tile) && !failed[tile]" :src="tileImage(tile)" mode="aspectFit" @error="failed[tile] = true" /><text v-else class="tile-fallback">{{ tileLabel(tile) }}</text></button></view>
       <slot name="status" />
-      <view v-if="announcement" class="voice-status" role="status" aria-live="polite"><text>{{ announcement.caption }}</text><text>{{ announcement.muted ? '已静音 · 字幕保留' : announcement.audioStatus }}</text></view>
     </view>
     <view v-if="showHistory" class="recent-actions"><text v-for="event in events.slice(-6).reverse()" :key="event.sequence || event.id">{{ actionLabel(event) }}</text><text v-if="!events.length">暂无公开动作</text></view>
   </view>
@@ -27,8 +26,8 @@ import { computed, reactive, ref, watch, onUnmounted } from 'vue'
 import { relativeSeat } from '../features/games/landscape.js'
 import { tileImage, tileLabel, backImage } from '../features/games/tile-assets.js'
 import { announcement as describeAnnouncement, announcementType } from '../features/games/announcer.js'
-const props = defineProps({ view: Object, events: { type: Array, default: () => [] }, legalActions: { type: Array, default: () => [] }, busy: Boolean, announcement: Object })
-defineEmits(['action', 'toggle-mute'])
+const props = defineProps({ view: Object, events: { type: Array, default: () => [] }, legalActions: { type: Array, default: () => [] }, busy: Boolean })
+defineEmits(['action'])
 const failed = reactive({}), failedBack = ref(false), showHistory = ref(false)
 const viewer = computed(() => props.view?.players?.findIndex(player => Array.isArray(player.hand)) ?? 0)
 const hand = computed(() => [...(props.view?.players?.[viewer.value]?.hand || [])].sort((a, b) => ['w', 't', 's'].indexOf(a[1]) - ['w', 't', 's'].indexOf(b[1]) || Number(a[0]) - Number(b[0])))
@@ -49,7 +48,6 @@ const seatAlert = index => alertVisible.value && ['pung', 'kong', 'win'].include
 </script>
 
 <style scoped>
-.voice-status { display: flex; justify-content: center; gap: 10px; min-height: 14px; font-size: 10px; }
 .landscape-table { position: relative; width: 100%; height: 100vh; height: 100dvh; overflow: hidden; box-sizing: border-box; padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); background: radial-gradient(ellipse at 50% 42%, #287A55, #124B39 76%); border: 7px ridge #8FB998; color: #F5EBD5; font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; font-size: 12px; }
 .table-tools { position: absolute; top: max(5px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); z-index: 5; display: flex; gap: 6px; }
 button { margin: 0; padding: 0 10px; min-height: 44px; min-width: 44px; line-height: 44px; font-size: 14px; border-radius: 6px; background: #F5EBD5; color: #124B39; font-weight: 700; }button::after { border: 0; }button:focus-visible { outline: 3px solid #E7B86B; outline-offset: 2px; }.history-toggle { background: #124B39; color: #F5EBD5; }

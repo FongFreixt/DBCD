@@ -121,17 +121,18 @@ describe('bot public event presentation', () => {
     game = playHumanAction(playHumanAction(game, { type: 'select_suit', suit: 'w' }), { type: 'win' })
     expect(game.publicEvents).toEqual([{ sequence: 1, type: 'win', actorSeat: 0 }])
   })
-  it('both routes feed sanitized events, expose shared voice controls and dispose on exit', () => {
+  it('defers voice runtime on both routes without requesting missing clips', () => {
     for (const page of ['rooms/match', 'games/bot-match']) {
       const source = readFileSync(new URL(`../../src/pages/${page}.vue`, import.meta.url), 'utf8')
-      expect(source).toContain(':announcement="voice"')
-      expect(source).toContain('@toggle-mute=')
-      expect(source).toContain('announcer.handle({ sequence, type, tile })')
-      expect(source).toContain('announcer?.dispose()')
+      expect(source).not.toMatch(/announcer|:announcement|toggle-mute|createInnerAudioContext|\.mp3/)
     }
     const bot = readFileSync(new URL('../../src/pages/games/bot-match.vue', import.meta.url), 'utf8')
     expect(bot).toContain('if (game.value)')
     expect(bot).toContain('publicBotEvents(game.value)')
+    const table = readFileSync(new URL('../../src/components/MahjongLandscapeTable.vue', import.meta.url), 'utf8')
+    expect(table).not.toMatch(/voice-status|announcement: Object|toggle-mute|开启语音|静音|字幕|audioStatus/)
+    expect(table).toContain('seat-alert')
+    expect(table).toContain('recent-actions')
   })
   it('publishes ordered public moves for the human and bots without private tile data', () => {
     let game = createBotGame({ humanName: '玩家', random: () => .4 })
