@@ -38,13 +38,15 @@ function createRound({ seatUids, baseScore = 6, random = Math.random, dice = nul
   return { version: 0, baseScore: Number(baseScore), players, wall, current: dealer, dealer,
     dice, exchangeDirection, exchangeSelections: {},
     phase: exchangeThree ? 'exchange3' : 'select_suit', deadlineAt: exchangeThree ? now + 30000 : null, lastEventSequence: 0,
+    paused: false, pausedAt: null, pausedBy: null, pausedRemainingMs: null,
+    endedReason: null, endedBy: null,
     pending: null, lastDiscard: null, kongSerial: 0, discardCount: 0,
     events: [], scores: ['0', '0', '0', '0'], finishedAt: null }
 }
 
 function legalActions(state, uid) {
   const player = seatFor(state, uid)
-  if (player.won || state.phase === 'finished') return []
+  if (player.won || state.phase === 'finished' || state.paused) return []
   if (state.phase === 'exchange3') return state.exchangeSelections?.[uid] ? [] : [{ type: 'exchange3' }]
   if (state.phase === 'select_suit') return player.missingSuit === null ? SUITS.map(suit => ({ type: 'select_suit', suit })) : []
   if (state.phase === 'claim') return state.pending.responses[uid] ? [] : clone(state.pending.choices[uid] || [])
@@ -201,8 +203,65 @@ const PHASE_ACTIONS = {
   claim: ['win','kong','pung','pass'], finished: [],
 }
 function applyAction(source, uid, action, now) {
+  if (source.paused) fail('ROOM_PAUSED')
   if (Number.isFinite(source.deadlineAt) && now >= source.deadlineAt) fail('DECISION_EXPIRED')
   return transitionAction(source, uid, action, now)
+}
+
+function pauseRound(source, actorUid, now) {
+  seatFor(source, actorUid)
+  if (!Number.isFinite(now)) fail('INVALID_ACTION')
+  if (source.phase === 'finished') fail('ROOM_ALREADY_FINISHED')
+  if (source.paused) fail('ROOM_ALREADY_PAUSED')
+  const state = clone(source)
+  const before = state.events.length
+  state.pausedRemainingMs = Number.isFinite(state.deadlineAt) ? Math.max(0, state.deadlineAt - now) : null
+  state.deadlineAt = null
+  state.paused = true
+  state.pausedAt = now
+  state.pausedBy = actorUid
+  emit(state, 'match_paused', actorUid, now)
+  state.version++
+  return { state, events: clone(state.events.slice(before)) }
+}
+
+function resumeRound(source, actorUid, now) {
+  seatFor(source, actorUid)
+  if (!Number.isFinite(now)) fail('INVALID_ACTION')
+  if (source.phase === 'finished') fail('ROOM_ALREADY_FINISHED')
+  if (!source.paused) fail('ROOM_NOT_PAUSED')
+  const state = clone(source)
+  const before = state.events.length
+  state.deadlineAt = Number.isFinite(state.pausedRemainingMs) ? now + Math.max(1000, state.pausedRemainingMs) : null
+  state.paused = false
+  state.pausedAt = null
+  state.pausedBy = null
+  state.pausedRemainingMs = null
+  emit(state, 'match_resumed', actorUid, now)
+  state.version++
+  return { state, events: clone(state.events.slice(before)) }
+}
+
+function endRound(source, actorUid, now) {
+  seatFor(source, actorUid)
+  if (!Number.isFinite(now)) fail('INVALID_ACTION')
+  if (source.phase === 'finished') fail('ROOM_ALREADY_FINISHED')
+  const state = clone(source)
+  const before = state.events.length
+  state.paused = false
+  state.pausedAt = null
+  state.pausedBy = null
+  state.pausedRemainingMs = null
+  state.pending = null
+  state.deadlineAt = null
+  state.phase = 'finished'
+  state.finishedAt = now
+  state.endedReason = 'host_ended'
+  state.endedBy = actorUid
+  emit(state, 'match_ended', actorUid, now)
+  score(state)
+  state.version++
+  return { state, events: clone(state.events.slice(before)) }
 }
 function transitionAction(source, uid, action, now) {
   const player = seatFor(source, uid)
@@ -299,6 +358,7 @@ function chooseBotAction(state, uid) {
 function advanceTimeouts(source, now) {
   if (!Number.isFinite(now)) fail('INVALID_ACTION')
   let state = clone(source)
+  if (state.paused) return { state, events: [] }
   const before = state.events.length
   // A legal 108-tile round needs fewer than 324 expired phases (self/ discard/ claim).
   // Bound malformed-state processing without silently returning an expired decision.
@@ -339,6 +399,9 @@ function viewFor(state, uid) {
   seatFor(state, uid)
   return {
     version: state.version, phase: state.phase, deadlineAt: state.deadlineAt,
+    paused: Boolean(state.paused), pausedAt: state.pausedAt || null,
+    pausedRemainingMs: state.paused ? (state.pausedRemainingMs ?? null) : null,
+    endedReason: state.endedReason || null,
     dice: state.dice, exchangeDirection: state.exchangeDirection,
     exchangeProgress: Object.keys(state.exchangeSelections || {}).length,
     exchangeSelected: Boolean(state.exchangeSelections?.[uid]),
@@ -361,4 +424,4 @@ function viewFor(state, uid) {
   }
 }
 
-module.exports = { createRound, viewFor, legalActions, applyAction, publicEvents, advanceTimeouts, chooseTimeoutDiscard, chooseBotAction }
+module.exports = { createRound, viewFor, legalActions, applyAction, pauseRound, resumeRound, endRound, publicEvents, advanceTimeouts, chooseTimeoutDiscard, chooseBotAction }

@@ -1,5 +1,5 @@
 const crypto = require('crypto')
-const { createRound, applyAction, advanceTimeouts, viewFor, publicEvents, chooseBotAction, legalActions } = require('./engine')
+const { createRound, applyAction, pauseRound, resumeRound, endRound, advanceTimeouts, viewFor, publicEvents, chooseBotAction, legalActions } = require('./engine')
 const { authorize } = require('./auth')
 const ROOMS = 'mahjong_rooms', MEMBERS = 'mahjong_room_members', EVENTS = 'mahjong_room_events', LIMITS = 'mahjong_room_limits'
 const PLAYERS = 'mahjong_players', GAMES = 'mahjong_games', GAME_PLAYERS = 'mahjong_game_players'
@@ -161,10 +161,10 @@ async function cleanupExpiredRooms({ db, now = Date.now }) {
 function createRoomService({ db, uid, nickname = '', avatarUrl = '', now = Date.now, random = secureRandom }) {
   assert(typeof uid === 'string' && uid.trim(), 'UNAUTHORIZED')
   // Cheap existence check avoids running the expensive discard search just to schedule botDueAt.
-  const hasPendingBot = room => Boolean(room.state && room.state.phase !== 'finished' &&
+  const hasPendingBot = room => Boolean(room.state && room.state.phase !== 'finished' && !room.state.paused &&
     room.seats.some(seat => seat.isBot && legalActions(room.state, seat.uid).length > 0))
   const nextBot = room => {
-    if (!room.state || room.state.phase === 'finished') return null
+    if (!room.state || room.state.phase === 'finished' || room.state.paused) return null
     for (const seat of room.seats) {
       if (!seat.isBot) continue
       const action = chooseBotAction(room.state, seat.uid)
@@ -227,7 +227,7 @@ function createRoomService({ db, uid, nickname = '', avatarUrl = '', now = Date.
         const next = advanceTimeouts(room.state, now()).state
         changed = next.version !== room.state.version
         room.state = next
-        if (Number.isFinite(room.botDueAt) && now() >= room.botDueAt) {
+        if (!room.state.paused && Number.isFinite(room.botDueAt) && now() >= room.botDueAt) {
           const bot = nextBot(room)
           if (bot) { room.state = applyAction(room.state, bot.uid, bot.action, now()).state; changed = true }
           room.botDueAt = null
@@ -236,7 +236,9 @@ function createRoomService({ db, uid, nickname = '', avatarUrl = '', now = Date.
       const beforeOperationVersion = room.state?.version
       let error
       try { await operation(room, tx) } catch (caught) { if (!caught.code) throw caught; error = caught }
-      if (room.state && (!room.botDueAt || room.state.version !== beforeOperationVersion)) {
+      if (room.state?.paused) {
+        room.botDueAt = null
+      } else if (room.state && (!room.botDueAt || room.state.version !== beforeOperationVersion)) {
         room.botDueAt = hasPendingBot(room) ? now() + BOT_DELAY_MS : null
       }
       if (!error || changed) await save(tx, room, previousSequence)
@@ -381,6 +383,29 @@ function createRoomService({ db, uid, nickname = '', avatarUrl = '', now = Date.
           random, dice, exchangeThree: true, now: now() })
       })
     },
+    async pauseMatch(input) {
+      return inRoom(input, async room => {
+        assert(room.hostUid === uid, 'HOST_REQUIRED')
+        assert(room.state, 'ROOM_NOT_STARTED')
+        room.state = pauseRound(room.state, uid, now()).state
+        room.botDueAt = null
+      })
+    },
+    async resumeMatch(input) {
+      return inRoom(input, async room => {
+        assert(room.hostUid === uid, 'HOST_REQUIRED')
+        assert(room.state, 'ROOM_NOT_STARTED')
+        room.state = resumeRound(room.state, uid, now()).state
+      })
+    },
+    async endMatch(input) {
+      return inRoom(input, async room => {
+        assert(room.hostUid === uid, 'HOST_REQUIRED')
+        assert(room.state, 'ROOM_NOT_STARTED')
+        room.state = endRound(room.state, uid, now()).state
+        room.botDueAt = null
+      })
+    },
     async snapshot(input) {
       assert(input?.sinceSequence === undefined || Number.isSafeInteger(input.sinceSequence) && input.sinceSequence >= 0, 'INVALID_SEQUENCE')
       const room = await db.get(ROOMS, codeOf(input))
@@ -390,8 +415,8 @@ function createRoomService({ db, uid, nickname = '', avatarUrl = '', now = Date.
       // Most polls only observe state. Avoid a transaction and two writes on
       // every phone every second; enter the transaction only for progress or
       // a changed display name.
-      const progress = room.state ? advanceTimeouts(room.state, now()).state.version !== room.state.version : false
-      const botDue = room.state && (!Number.isFinite(room.botDueAt) && hasPendingBot(room) || Number.isFinite(room.botDueAt) && now() >= room.botDueAt)
+      const progress = room.state && !room.state.paused ? advanceTimeouts(room.state, now()).state.version !== room.state.version : false
+      const botDue = room.state && !room.state.paused && (!Number.isFinite(room.botDueAt) && hasPendingBot(room) || Number.isFinite(room.botDueAt) && now() >= room.botDueAt)
       const heartbeatDue = !Number.isFinite(room.lastActiveAt) || now() - room.lastActiveAt >= HEARTBEAT_MS
       if (!progress && !botDue && !heartbeatDue && (!nickname || seat.nickname === nickname) &&
         (seat.avatarUrl || '') === avatarUrl) {
@@ -479,7 +504,7 @@ const cloudObject = {
   },
   async _timing() { return cleanupExpiredRooms({ db: createUniCloudDb() }) }
 }
-for (const command of ['createRoom', 'joinRoom', 'leaveRoom', 'rematch', 'setReady', 'addBot', 'removeBot', 'startRoom', 'snapshot', 'submit']) {
+for (const command of ['createRoom', 'joinRoom', 'leaveRoom', 'rematch', 'setReady', 'addBot', 'removeBot', 'startRoom', 'pauseMatch', 'resumeMatch', 'endMatch', 'snapshot', 'submit']) {
   cloudObject[command] = async function(input) {
     return { ok: true, data: await createRoomService({ db: createUniCloudDb(), uid: this.uid,
       nickname: this.nickname, avatarUrl: this.avatarUrl })[command](input) }

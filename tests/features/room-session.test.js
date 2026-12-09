@@ -26,7 +26,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('room API', () => {
   it('mirrors all service calls and unwraps the cloud envelope', async () => {
-    const methods = ['createRoom', 'joinRoom', 'leaveRoom', 'rematch', 'setReady', 'addBot', 'removeBot', 'startRoom', 'snapshot', 'submit']
+    const methods = ['createRoom', 'joinRoom', 'leaveRoom', 'rematch', 'setReady', 'addBot', 'removeBot', 'startRoom', 'pauseMatch', 'resumeMatch', 'endMatch', 'snapshot', 'submit']
     const cloud = Object.fromEntries(methods.map(method => [method, vi.fn(async input => ({ ok: true, data: input }))]))
     const api = makeRoomApi(cloud)
     for (const method of methods) {
@@ -210,7 +210,8 @@ describe('room sessions', () => {
     expect(h.session.events.map(e => e.sequence)).toEqual([1, 2])
   })
   it.each(['VERSION_CONFLICT', 'INVALID_ACTION', 'NOT_YOUR_TURN', 'TILE_NOT_IN_HAND',
-    'MISSING_SUIT_FIRST', 'INVALID_WIN', 'DECISION_EXPIRED', 'INVALID_EXCHANGE', 'INVALID_KONG'])(
+    'MISSING_SUIT_FIRST', 'INVALID_WIN', 'DECISION_EXPIRED', 'INVALID_EXCHANGE', 'INVALID_KONG',
+    'ROOM_PAUSED', 'ROOM_ALREADY_FINISHED'])(
     'refreshes after definitive %s rejection and permits a new legal action', async errorCode => {
     const h = setup({ submit: vi.fn().mockRejectedValueOnce(failure(errorCode)).mockResolvedValueOnce(view(5, [event(4)])) })
     await h.session.connect(code)
@@ -303,5 +304,14 @@ describe('room sessions', () => {
     h.advance(10000)
     expect(h.session.state.countdown).toBe(0)
     expect(h.api.submit).not.toHaveBeenCalled()
+  })
+  it('freezes displayed countdown while the match is paused by the host', async () => {
+    const h = setup({ snapshot: vi.fn(async () => ({ code, status: 'playing', phase: 'discard', version: 2,
+      paused: true, pausedRemainingMs: 6400, deadlineAt: null, serverNow: 50000,
+      players: [{ uid: 'a', hand: ['3s'] }], events: [] })) })
+    await h.session.connect(code)
+    expect(h.session.state.countdown).toBe(7)
+    h.advance(20000)
+    expect(h.session.state.countdown).toBe(7)
   })
 })

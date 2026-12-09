@@ -18,7 +18,9 @@
         </view>
       </view>
       <view class="room-actions">
-        <button v-if="view.status !== 'lobby'" type="primary" :disabled="syncStatus !== 'connected'" @click="enterMatch">返回对局</button>
+        <button v-if="view.status !== 'lobby'" type="primary" :disabled="syncStatus !== 'connected'" @click="enterMatch">{{ view.paused ? '返回对局（已暂停）' : '返回对局' }}</button>
+        <button v-if="view.status === 'playing' && view.hostUid === uid" :disabled="busy || syncStatus !== 'connected'" @click="togglePause">{{ view.paused ? '继续对局' : '暂停对局' }}</button>
+        <button v-if="view.status === 'playing' && view.hostUid === uid" class="leave-room" :disabled="busy || syncStatus !== 'connected'" @click="confirmEndMatch">结束对局</button>
         <button v-if="view.status === 'finished' && view.hostUid === uid" :disabled="busy || syncStatus !== 'connected'" @click="rematch">再来一局</button>
         <button v-if="view.status === 'lobby'" :type="ownSeat?.ready ? 'default' : 'primary'" :disabled="busy || syncStatus !== 'connected'" @click="ready">{{ ownSeat?.ready ? '取消准备' : '准备' }}</button>
         <button v-if="view.status === 'lobby' && view.hostUid === uid && view.seats.length < 4" :disabled="busy || syncStatus !== 'connected'" @click="addBot">加入人机</button>
@@ -63,6 +65,8 @@ function explain(error) {
     ROOM_FULL: '房间已满，请联系房主确认', ROOM_ALREADY_STARTED: '房间已开局，请确认是否为原来的房间',
     ROOM_NOT_READY: '请等待四位玩家全部准备', HOST_REQUIRED: '只有房主可以执行此操作', NOT_IN_ROOM: '尚未加入这个房间',
     BOT_NOT_FOUND: '人机座位不存在，请刷新房间', ROUND_NOT_FINISHED: '当前对局尚未结束',
+    ROOM_PAUSED: '对局已暂停', ROOM_ALREADY_PAUSED: '对局已处于暂停状态', ROOM_NOT_PAUSED: '当前对局未暂停',
+    ROOM_ALREADY_FINISHED: '本局已经结束',
     RATE_LIMITED: '操作太频繁，请稍后重试', AUTH_REQUIRED: '请先登录', UNAUTHORIZED: '登录已失效，请重新登录',
     INTERNAL_ERROR: '云端房间服务异常，请检查 mahjong-room 上传与云函数日志' })[code]
   if (known) return known
@@ -72,7 +76,7 @@ function explain(error) {
 function snapshotKey(snap) {
   if (!snap) return ''
   const seatSummary = (snap.seats || []).map(s => `${s.uid}:${s.ready}:${s.nickname || ''}:${s.avatarUrl || ''}:${s.isBot || ''}`).join('|')
-  return `${snap.code}|${snap.status}|${snap.hostUid}|${snap.version}|${seatSummary}`
+  return `${snap.code}|${snap.status}|${snap.hostUid}|${snap.version}|${Boolean(snap.paused)}|${snap.endedReason || ''}|${seatSummary}`
 }
 function sync() {
   if (!active || !session) return
@@ -159,6 +163,29 @@ function start() {
     stayInRoom = false
     const room = await api.startRoom({ roomCode: roomCode.value })
     await connect(roomCode.value, token, room)
+  })
+}
+function togglePause() {
+  if (view.value?.status !== 'playing' || view.value.hostUid !== uid.value) return
+  const paused = Boolean(view.value.paused)
+  return run(async token => {
+    const room = await (paused ? api.resumeMatch({ roomCode: roomCode.value }) : api.pauseMatch({ roomCode: roomCode.value }))
+    await connect(roomCode.value, token, room)
+  })
+}
+function endMatch() {
+  if (view.value?.status !== 'playing' || view.value.hostUid !== uid.value) return
+  return run(async token => {
+    const room = await api.endMatch({ roomCode: roomCode.value })
+    await connect(roomCode.value, token, room)
+  })
+}
+function confirmEndMatch() {
+  if (view.value?.status !== 'playing' || view.value.hostUid !== uid.value || busy.value) return
+  uni.showModal({
+    title: '结束对局',
+    content: '确定立即结束当前对局并结算已发生的胡杠得分吗？',
+    success: result => { if (result.confirm) endMatch() },
   })
 }
 function rematch() {

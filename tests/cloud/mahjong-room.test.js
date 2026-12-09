@@ -334,6 +334,52 @@ describe('secure online room service', () => {
     expect(afterLeave.seats).toHaveLength(3)
   })
 
+  it('lets only the host pause, resume, and end an active match with public events', async () => {
+    const ctx = setup()
+    const created = await ctx.service('a').createRoom({ baseScore: 6 })
+    const input = { roomCode: created.code }
+    await ctx.service('b').joinRoom(input)
+    await ctx.service('a').addBot(input)
+    await ctx.service('a').addBot(input)
+    await ctx.service('a').setReady({ ...input, ready: true })
+    await ctx.service('b').setReady({ ...input, ready: true })
+    await ctx.service('a').startRoom(input)
+
+    await expect(ctx.service('b').pauseMatch(input)).rejects.toMatchObject({ code: 'HOST_REQUIRED' })
+    await expect(ctx.service('b').endMatch(input)).rejects.toMatchObject({ code: 'HOST_REQUIRED' })
+
+    ctx.tick(2000)
+    const paused = await ctx.service('a').pauseMatch(input)
+    expect(paused.paused).toBe(true)
+    expect(paused.events.at(-1)).toMatchObject({ type: 'match_paused', actorUid: 'a' })
+
+    // Neither bots nor timeouts nor human submits advance while paused.
+    ctx.tick(120000)
+    const stillPaused = await ctx.service('b').snapshot(input)
+    expect(stillPaused.version).toBe(paused.version)
+    expect(stillPaused.paused).toBe(true)
+    await expect(ctx.service('b').submit({ ...input, actionId: 'blocked', expectedVersion: stillPaused.version,
+      action: { type: 'exchange3', tiles: ['1w', '2w', '3w'] } })).rejects.toMatchObject({ code: 'ROOM_PAUSED' })
+
+    await expect(ctx.service('b').resumeMatch(input)).rejects.toMatchObject({ code: 'HOST_REQUIRED' })
+    const resumed = await ctx.service('a').resumeMatch(input)
+    expect(resumed.paused).toBe(false)
+    expect(resumed.events.at(-1)).toMatchObject({ type: 'match_resumed', actorUid: 'a' })
+
+    // Bots resume acting after BOT_DELAY_MS.
+    ctx.tick(122000)
+    const progressed = await ctx.service('a').snapshot(input)
+    expect(progressed.version).toBeGreaterThan(resumed.version)
+
+    const ended = await ctx.service('a').endMatch(input)
+    expect(ended.status).toBe('finished')
+    expect(ended.phase).toBe('finished')
+    expect(ended.endedReason).toBe('host_ended')
+    expect(ended.events.at(-1)).toMatchObject({ type: 'match_ended', actorUid: 'a' })
+    expect(await ctx.db.find('mahjong_games')).toHaveLength(2)
+    expect(await ctx.db.find('mahjong_player_stats')).toHaveLength(2)
+  })
+
   it('denies all direct client access to authoritative, public, membership and throttle collections', () => {
     for (const name of ['mahjong_rooms','mahjong_room_events','mahjong_room_members','mahjong_room_limits']) {
       const schema = JSON.parse(readFileSync(new URL(`../../uniCloud-alipay/database/${name}.schema.json`, import.meta.url)))

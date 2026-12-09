@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import { createBotGame } from '../../src/domain/mahjong/bot-game.js'
 
 const require = createRequire(import.meta.url)
-const { createRound, viewFor, legalActions, applyAction, publicEvents, advanceTimeouts, chooseTimeoutDiscard, chooseBotAction } = require('../../uniCloud-alipay/cloudfunctions/mahjong-room/engine.js')
+const { createRound, viewFor, legalActions, applyAction, pauseRound, resumeRound, endRound, publicEvents, advanceTimeouts, chooseTimeoutDiscard, chooseBotAction } = require('../../uniCloud-alipay/cloudfunctions/mahjong-room/engine.js')
 const seatUids = ['a', 'b', 'c', 'd']
 const round = () => createRound({ seatUids, baseScore: 6, random: () => 0.5 })
 
@@ -357,6 +357,42 @@ describe('authoritative transitions', () => {
     expect(next.events.map(e => e.sequence)).toEqual(next.events.map((_, i) => i+1))
     expect(next.events.every(e => e.at === 1000 && Object.hasOwn(e,'actorUid'))).toBe(true)
     expect(next.scores.reduce((sum, score) => sum + BigInt(score), 0n)).toBe(0n)
+  })
+  it('supports pausing and resuming a round with frozen deadlines and public events', () => {
+    const state = playing()
+    state.deadlineAt = 11000
+    const paused = pauseRound(state, 'a', 4000)
+    expect(paused.state.paused).toBe(true)
+    expect(paused.state.deadlineAt).toBeNull()
+    expect(paused.state.pausedRemainingMs).toBe(7000)
+    expect(paused.events).toEqual([{ sequence: 1, type: 'match_paused', actorUid: 'a', at: 4000 }])
+    expect(legalActions(paused.state, 'a')).toEqual([])
+    expect(() => applyAction(paused.state, 'a', { type: 'discard', tile: '5t' }, 5000)).toThrow('ROOM_PAUSED')
+    expect(() => pauseRound(paused.state, 'a', 5000)).toThrow('ROOM_ALREADY_PAUSED')
+    expect(advanceTimeouts(paused.state, 999999).events).toEqual([])
+    expect(viewFor(paused.state, 'b')).toMatchObject({ paused: true, pausedRemainingMs: 7000 })
+
+    const resumed = resumeRound(paused.state, 'a', 60000)
+    expect(resumed.state.paused).toBe(false)
+    expect(resumed.state.deadlineAt).toBe(67000)
+    expect(resumed.events).toEqual([{ sequence: 2, type: 'match_resumed', actorUid: 'a', at: 60000 }])
+    expect(() => resumeRound(resumed.state, 'a', 61000)).toThrow('ROOM_NOT_PAUSED')
+    expect(legalActions(resumed.state, 'a').length).toBeGreaterThan(0)
+    expect(applyAction(resumed.state, 'a', { type: 'discard', tile: '5t' }, 62000).state.discardCount).toBe(5)
+  })
+  it('allows ending an active or paused round early without wall-draw penalties', () => {
+    const state = playing()
+    state.deadlineAt = 11000
+    state.players[1].hand = ['1w', '2t', '3s', '4w', '5t', '6s', '7w', '8t', '9s', '1w', '2t', '3s', '4w']
+    const paused = pauseRound(state, 'a', 4000).state
+    const ended = endRound(paused, 'a', 9000)
+    expect(ended.state.phase).toBe('finished')
+    expect(ended.state.paused).toBe(false)
+    expect(ended.state.endedReason).toBe('host_ended')
+    expect(ended.state.scores).toEqual(['0', '0', '0', '0'])
+    expect(ended.events).toEqual([{ sequence: 2, type: 'match_ended', actorUid: 'a', at: 9000 }])
+    expect(viewFor(ended.state, 'b')).toMatchObject({ phase: 'finished', endedReason: 'host_ended' })
+    expect(() => endRound(ended.state, 'a', 10000)).toThrow('ROOM_ALREADY_FINISHED')
   })
 })
 

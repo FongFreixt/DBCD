@@ -1,8 +1,9 @@
 <template>
-  <MahjongLandscapeTable :view="view ? { ...view, countdown } : null" :events="events" :legal-actions="view?.legalActions || []" :busy="busy || syncStatus !== 'connected'" @action="onAction">
-    <template #tools><button @click="backToRoom">返回房间</button><button :disabled="aiBusy" @click="askAi">{{ aiBusy ? '分析中' : 'AI 建议' }}</button></template>
-    <template #actions><button v-if="pendingAction" :disabled="busy || syncStatus !== 'connected'" @click="onAction(pendingAction.action)">重试未确认操作</button><button v-if="canRematch" :disabled="busy || syncStatus !== 'connected'" @click="rematch">再来一局</button></template>
-    <template #status><text class="connection" role="status" aria-live="polite">{{ message || aiMessage || (syncStatus === 'connected' ? (busy ? '正在同步操作，等待确认' : `房间 ${roomCode} · 已同步`) : '正在同步，等待连接恢复') }}</text></template>
+  <MahjongLandscapeTable :view="view ? { ...view, countdown } : null" :events="events" :legal-actions="view?.legalActions || []" :busy="busy || syncStatus !== 'connected' || Boolean(view?.paused)" @action="onAction">
+    <template #tools><button @click="backToRoom">返回房间</button><button v-if="canHostControl" :disabled="busy || syncStatus !== 'connected'" @click="togglePause">{{ view?.paused ? '继续对局' : '暂停对局' }}</button><button v-if="canHostControl" class="danger-tool" :disabled="busy || syncStatus !== 'connected'" @click="confirmEndMatch">结束对局</button><button :disabled="aiBusy || Boolean(view?.paused)" @click="askAi">{{ aiBusy ? '分析中' : 'AI 建议' }}</button></template>
+    <template #paused-actions><button v-if="canHostControl" :disabled="busy || syncStatus !== 'connected'" @click="togglePause">继续对局</button><button v-if="canHostControl" class="danger-tool" :disabled="busy || syncStatus !== 'connected'" @click="confirmEndMatch">结束对局</button></template>
+    <template #actions><button v-if="pendingAction" :disabled="busy || syncStatus !== 'connected' || Boolean(view?.paused)" @click="onAction(pendingAction.action)">重试未确认操作</button><button v-if="canRematch" :disabled="busy || syncStatus !== 'connected'" @click="rematch">再来一局</button></template>
+    <template #status><text class="connection" role="status" aria-live="polite">{{ message || aiMessage || (syncStatus === 'connected' ? (view?.paused ? `房间 ${roomCode} · 房主已暂停对局` : busy ? '正在同步操作，等待确认' : `房间 ${roomCode} · 已同步`) : '正在同步，等待连接恢复') }}</text></template>
   </MahjongLandscapeTable>
 </template>
 
@@ -20,7 +21,9 @@ import { aiDiscardAvailability, requestAiRecommendation } from '../../features/s
 
 const roomCode = ref(''), view = ref(null), events = ref([]), busy = ref(false), message = ref('')
 const aiBusy = ref(false), aiMessage = ref('')
-const canRematch = computed(() => view.value?.phase === 'finished' && view.value?.hostUid === getAuthSession().uid)
+const isHost = computed(() => Boolean(view.value && view.value.hostUid === getAuthSession().uid))
+const canHostControl = computed(() => isHost.value && view.value?.phase !== 'finished')
+const canRematch = computed(() => isHost.value && view.value?.phase === 'finished')
 function visibleTableTiles(players = []) {
   return players.flatMap(player => [
     ...(player.discards || []),
@@ -37,6 +40,11 @@ function explainActionError(error) {
     INVALID_EXCHANGE: '请选择同一花色的 3 张手牌',
     INVALID_ACTION: '当前阶段不能执行该操作',
     VERSION_CONFLICT: '牌局状态已更新，请重新确认操作',
+    ROOM_PAUSED: '对局已由房主暂停，请等待恢复',
+    ROOM_ALREADY_PAUSED: '对局已经处于暂停状态',
+    ROOM_NOT_PAUSED: '当前对局未暂停',
+    ROOM_ALREADY_FINISHED: '本局已经结束',
+    HOST_REQUIRED: '只有房主可以执行此操作',
     RATE_LIMITED: '操作太频繁，请稍后重试',
   })[code]
   return known || '操作尚未确认，正在同步，请稍后重试'
@@ -81,6 +89,38 @@ async function onAction(action) {
   catch (error) { if (active && token === generation) message.value = explainActionError(error) }
   finally { if (active && token === generation) { busy.value = false; sync() } }
 }
+async function runHostControl(operation) {
+  if (busy.value || !active || syncStatus.value !== 'connected' || !canHostControl.value) return
+  const token = generation
+  busy.value = true; message.value = ''
+  try {
+    const next = await operation(getRoomApi())
+    if (active && token === generation && next?.code === roomCode.value) {
+      await session.connect(roomCode.value, next)
+    }
+  } catch (error) {
+    if (active && token === generation) message.value = explainActionError(error)
+  } finally {
+    if (active && token === generation) { busy.value = false; sync() }
+  }
+}
+function togglePause() {
+  const paused = Boolean(view.value?.paused)
+  return runHostControl(api => paused
+    ? api.resumeMatch({ roomCode: roomCode.value, sinceSequence: session?.state.lastSequence || 0 })
+    : api.pauseMatch({ roomCode: roomCode.value, sinceSequence: session?.state.lastSequence || 0 }))
+}
+function endMatch() {
+  return runHostControl(api => api.endMatch({ roomCode: roomCode.value, sinceSequence: session?.state.lastSequence || 0 }))
+}
+function confirmEndMatch() {
+  if (!canHostControl.value || busy.value) return
+  uni.showModal({
+    title: '结束对局',
+    content: '确定立即结束当前对局并按已发生的胡杠记录结算吗？',
+    success: result => { if (result.confirm) endMatch() },
+  })
+}
 async function rematch() {
   if (busy.value || !active || !canRematch.value) return
   busy.value = true; message.value = ''
@@ -114,5 +154,5 @@ onUnload(stop)
 </script>
 
 <style scoped>
-.connection { display: block; font-size: 11px; text-align: center; min-height: 15px; }button { margin: 0; min-width: 44px; min-height: 44px; line-height: 44px; padding: 0 10px; font-size: 13px; background: #F5EBD5; color: #124B39; }
+.connection { display: block; font-size: 11px; text-align: center; min-height: 15px; }button { margin: 0; min-width: 44px; min-height: 44px; line-height: 44px; padding: 0 10px; font-size: 13px; background: #F5EBD5; color: #124B39; }.danger-tool { background: #B94D42; color: #FFF8F5; }
 </style>

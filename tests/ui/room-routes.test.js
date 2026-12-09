@@ -10,7 +10,10 @@ function mountPage(name, bindings) {
   const script = read(name).match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '')
   const hooks = {}
   const api = { joinRoom: vi.fn(async () => ({})), createRoom: vi.fn(), setReady: vi.fn(async () => ({})),
-    addBot: vi.fn(async () => ({})), removeBot: vi.fn(async () => ({})), startRoom: vi.fn(async () => ({})) }
+    addBot: vi.fn(async () => ({})), removeBot: vi.fn(async () => ({})), startRoom: vi.fn(async () => ({})),
+    pauseMatch: vi.fn(async () => ({ code: 'ABCD2345', hostUid: 'a', status: 'playing', paused: true })),
+    resumeMatch: vi.fn(async () => ({ code: 'ABCD2345', hostUid: 'a', status: 'playing', paused: false })),
+    endMatch: vi.fn(async () => ({ code: 'ABCD2345', hostUid: 'a', status: 'finished', phase: 'finished', endedReason: 'host_ended' })) }
   const state = { status: 'connected', snapshot: { code: 'ABCD2345', hostUid: 'a', status: 'lobby', seats: [{ uid: 'a', ready: false }] } }
   const session = { state, events: [], connect: vi.fn(async () => state.snapshot), submit: vi.fn(), stop: vi.fn() }
   const deps = { ref, computed, enterLandscape, createAnnouncer, getRoomApi: () => api, createRoomSession: () => session,
@@ -195,6 +198,25 @@ describe('online room pages', () => {
     resolve({}); await staleJoin
     expect(h.session.connect).not.toHaveBeenCalled()
     expect(h.api.joinRoom).toHaveBeenCalledTimes(1)
+    h.hooks.unload()
+  })
+  it('exposes host pause, resume, and end-match controls in the match page', async () => {
+    vi.useFakeTimers()
+    const h = mountPage('rooms/match', 'canHostControl, togglePause, endMatch, sync')
+    h.session.state.snapshot = { code: 'ABCD2345', hostUid: 'a', phase: 'discard', paused: false, players: [{ uid: 'a', hand: ['3s'] }], legalActions: [] }
+    h.hooks.load({ roomCode: 'ABCD2345' })
+    await h.hooks.show()
+    expect(h.page.canHostControl.value).toBe(true)
+    await h.page.togglePause()
+    expect(h.api.pauseMatch).toHaveBeenCalledWith({ roomCode: 'ABCD2345', sinceSequence: 0 })
+    h.session.state.snapshot = { ...h.session.state.snapshot, paused: true }
+    h.page.sync()
+    await h.page.togglePause()
+    expect(h.api.resumeMatch).toHaveBeenCalledWith({ roomCode: 'ABCD2345', sinceSequence: 0 })
+    await h.page.endMatch()
+    expect(h.api.endMatch).toHaveBeenCalledWith({ roomCode: 'ABCD2345', sinceSequence: 0 })
+    expect(read('rooms/match')).toContain('暂停对局')
+    expect(read('rooms/match')).toContain('结束对局')
     h.hooks.unload()
   })
 })

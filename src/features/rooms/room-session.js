@@ -9,6 +9,7 @@ const sessionError = code => Object.assign(new Error(code), { code })
 const rejectedActions = new Set(['VERSION_CONFLICT', 'INVALID_ACTION', 'NOT_YOUR_TURN',
   'TILE_NOT_IN_HAND', 'MISSING_SUIT_FIRST', 'INVALID_WIN', 'DECISION_EXPIRED',
   'INVALID_EXCHANGE', 'INVALID_KONG',
+  'ROOM_PAUSED', 'ROOM_ALREADY_PAUSED', 'ROOM_NOT_PAUSED', 'ROOM_ALREADY_FINISHED',
   'ROOM_NOT_STARTED', 'ROOM_NOT_FOUND', 'NOT_IN_ROOM', 'INVALID_ROOM_CODE',
   'INVALID_ACTION_ID', 'ACTION_LIMIT_REACHED', 'UNKNOWN_PLAYER'])
 
@@ -25,9 +26,13 @@ export function createRoomSession({ api = getRoomApi(),
   const state = { roomCode: saved?.roomCode || '', lastSequence: saved?.lastSequence || 0,
     status: 'stopped', snapshot: null, pendingAction: null, error: null,
     get countdown() {
+      const limit = state.snapshot?.phase === 'exchange3' ? 30 : state.snapshot?.phase === 'select_suit' ? 20 : 10
+      if (state.snapshot?.paused) {
+        const remaining = state.snapshot.pausedRemainingMs
+        return Number.isFinite(remaining) ? Math.max(0, Math.min(limit, Math.ceil(remaining / 1000))) : 0
+      }
       const deadline = state.snapshot?.deadlineAt
       if (!Number.isFinite(deadline)) return 0
-      const limit = state.snapshot?.phase === 'exchange3' ? 30 : state.snapshot?.phase === 'select_suit' ? 20 : 10
       return Math.max(0, Math.min(limit, Math.ceil((deadline - (clock() + serverOffset)) / 1000)))
     },
   }
