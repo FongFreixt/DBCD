@@ -1,1 +1,14 @@
-[]
+[
+  {
+    "IndexName": "reset_at_idx",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [
+        {
+          "Name": "resetAt",
+          "Direction": "1"
+        }
+      ],
+      "MgoIsUnique": false
+    }
+  }
+]

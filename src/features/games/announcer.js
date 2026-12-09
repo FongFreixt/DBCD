@@ -4,12 +4,14 @@ import { reactive } from 'vue'
 const MUTE_KEY = 'mahjong-announcer-muted'
 const MAX_PENDING = 8
 export const announcementType = type => ['self_draw', 'discard_win', 'kong_discard', 'rob_kong'].includes(type) ? 'win' : type
-export function announcement({ type, tile } = {}) {
+export function announcement({ type, tile, kind, scoreDelta } = {}) {
   type = announcementType(type)
   const validTile = /^[1-9][wts]$/.test(tile || '')
   if (type === 'discard') return validTile ? { clip: `/static/voice/sichuan/${tile}.mp3`, caption: `打出 ${tileLabel(tile)}` } : null
-  const label = { pung: '碰', kong: '杠', win: '胡' }[type]
-  return label ? { clip: `/static/voice/sichuan/${type}.mp3`, caption: `${label}${validTile ? ` ${tileLabel(tile)}` : ''}` } : null
+  const label = type === 'kong' ? ({ added: '续杠', point: '点杠', concealed: '暗杠' }[kind] || '杠') :
+    { pung: '碰', win: '胡' }[type]
+  const payment = type === 'kong' && /^(0|[1-9]\d*)$/.test(String(scoreDelta)) ? ` · 杠分 +${scoreDelta}` : ''
+  return label ? { clip: `/static/voice/sichuan/${type}.mp3`, caption: `${label}${validTile ? ` ${tileLabel(tile)}` : ''}${payment}` } : null
 }
 
 // No playback adapter is enabled until authorized, reviewed recordings are packaged.

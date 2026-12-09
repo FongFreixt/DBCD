@@ -1,0 +1,61 @@
+{
+  "bsonType": "object",
+  "required": [
+    "owner_id",
+    "game_id",
+    "round_id",
+    "player_id",
+    "tiles",
+    "version"
+  ],
+  "permission": {
+    "read": "doc.owner_id == auth.uid",
+    "create": false,
+    "update": false,
+    "delete": false
+  },
+  "properties": {
+    "owner_id": {
+      "bsonType": "string",
+      "foreignKey": "uni-id-users._id",
+      "forceDefaultValue": {
+        "$env": "uid"
+      }
+    },
+    "created_at": {
+      "bsonType": "timestamp",
+      "defaultValue": {
+        "$env": "now"
+      }
+    },
+    "updated_at": {
+      "bsonType": "timestamp",
+      "defaultValue": {
+        "$env": "now"
+      }
+    },
+    "game_id": {
+      "bsonType": "string",
+      "foreignKey": "mahjong_games._id"
+    },
+    "round_id": {
+      "bsonType": "string",
+      "foreignKey": "mahjong_rounds._id"
+    },
+    "player_id": {
+      "bsonType": "string",
+      "foreignKey": "mahjong_players._id"
+    },
+    "tiles": {
+      "bsonType": "array",
+      "arrayType": "string"
+    },
+    "melds": {
+      "bsonType": "array",
+      "arrayType": "object"
+    },
+    "version": {
+      "bsonType": "int"
+    }
+  }
+}

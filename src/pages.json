@@ -17,8 +17,12 @@
       "style": { "navigationBarTitleText": "牌局" }
     },
     {
-      "path": "pages/games/bot-match",
-      "style": { "navigationBarTitleText": "人机对局", "navigationStyle": "custom", "disableScroll": true }
+      "path": "pages/games/settlement",
+      "style": { "navigationBarTitleText": "结算审核" }
+    },
+    {
+      "path": "pages/games/detail",
+      "style": { "navigationBarTitleText": "牌局详情" }
     },
     {
       "path": "pages/stats/index",
@@ -27,23 +31,52 @@
     {
       "path": "pages/profile/index",
       "style": { "navigationBarTitleText": "我的" }
+    },
+    {
+      "path": "pages/account/login",
+      "style": { "navigationBarTitleText": "登录" }
+    },
+    {
+      "path": "pages/account/register",
+      "style": { "navigationBarTitleText": "创建账号" }
+    },
+    {
+      "path": "pages/account/setup-name",
+      "style": { "navigationBarTitleText": "设置名称" }
+    },
+    {
+      "path": "pages/games/bot-match",
+      "style": { "navigationBarTitleText": "人机对局", "navigationStyle": "custom", "disableScroll": true }
+    },
+    {
+      "path": "uni_modules/uni-id-pages/pages/common/webview/webview",
+      "style": { "navigationBarTitleText": "说明" }
+    },
+    {
+      "path": "pages/account/terms",
+      "style": { "navigationBarTitleText": "使用与隐私说明" }
     }
   ],
+  "uniIdRouter": {
+    "loginPage": "pages/account/login",
+    "needLogin": ["/pages/games/detail", "/pages/games/settlement"],
+    "resToLogin": true
+  },
   "globalStyle": {
     "navigationBarTextStyle": "black",
-    "navigationBarBackgroundColor": "#f5f7f5",
-    "backgroundColor": "#f5f7f5"
+    "navigationBarBackgroundColor": "#f3f6f2",
+    "backgroundColor": "#f3f6f2"
   },
   "tabBar": {
-    "color": "#737b74",
-    "selectedColor": "#218653",
-    "backgroundColor": "#ffffff",
-    "borderStyle": "white",
+    "color": "#718077",
+    "selectedColor": "#28734f",
+    "backgroundColor": "#fffefa",
+    "borderStyle": "black",
     "list": [
-      { "pagePath": "pages/table/index", "text": "牌桌" },
-      { "pagePath": "pages/games/index", "text": "牌局" },
-      { "pagePath": "pages/stats/index", "text": "统计" },
-      { "pagePath": "pages/profile/index", "text": "我的" }
+      { "pagePath": "pages/table/index", "text": "牌桌", "iconPath": "static/tabbar/table.png", "selectedIconPath": "static/tabbar/table-selected.png" },
+      { "pagePath": "pages/games/index", "text": "牌局", "iconPath": "static/tabbar/games.png", "selectedIconPath": "static/tabbar/games-selected.png" },
+      { "pagePath": "pages/stats/index", "text": "统计", "iconPath": "static/tabbar/stats.png", "selectedIconPath": "static/tabbar/stats-selected.png" },
+      { "pagePath": "pages/profile/index", "text": "我的", "iconPath": "static/tabbar/profile.png", "selectedIconPath": "static/tabbar/profile-selected.png" }
     ]
   }
 }

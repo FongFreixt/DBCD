@@ -1,5 +1,16 @@
 {
   "bsonType": "object",
   "permission": { "read": false, "create": false, "update": false, "delete": false },
-  "properties": { "_id": { "bsonType": "string" } }
+  "properties": {
+    "_id": { "bsonType": "string" },
+    "hostUid": { "bsonType": "string" },
+    "baseScore": { "bsonType": "int" },
+    "seats": { "bsonType": "array", "arrayType": "object" },
+    "state": { "bsonType": "object" },
+    "actionIds": { "bsonType": "array", "arrayType": "string" },
+    "lastActiveAt": { "bsonType": "double" },
+    "botDueAt": { "bsonType": "double" },
+    "archived": { "bsonType": "bool" },
+    "roundNumber": { "bsonType": "int" }
+  }
 }

@@ -50,6 +50,20 @@ describe('local Sichuan mahjong bot match', () => {
     const won = playHumanAction(selected, { type: 'win' })
     expect(won.events[0]).toMatchObject({ type: 'self_draw', totalFan: 6, winnerId: 'seat-0' })
   })
+  it('upgrades a previous pung to an added kong and publishes the independent payment', () => {
+    const game = createBotGame({ humanName: '竹影', baseScore: 6, random: () => 0.3 })
+    game.phase = 'self_action'; game.current = 0; game.wall = ['8w', '9w']
+    game.players[0].missingSuit = 's'
+    game.players[0].hand = ['5t', '8w']
+    game.players[0].melds = [{ type: 'pung', tiles: ['5t', '5t', '5t'] }]
+    for (const opponent of game.players.slice(1)) { opponent.hand = ['9s']; opponent.missingSuit = 's' }
+    const action = getLegalActions(game).find(item => item.type === 'kong' && item.kind === 'added')
+    expect(action).toEqual({ type: 'kong', kind: 'added', tile: '5t' })
+    const next = playHumanAction(game, action)
+    expect(next.players[0].melds[0]).toEqual({ type: 'added_kong', tiles: ['5t', '5t', '5t', '5t'] })
+    expect(next.scores).toEqual([18, -6, -6, -6])
+    expect(next.publicEvents.at(-1)).toMatchObject({ type: 'kong', kind: 'added', tile: '5t', scoreDelta: '18' })
+  })
 
   it('can complete seeded four-seat games with balanced automatic scores', () => {
     for (const seed of Array.from({ length: 30 }, (_, index) => index + 1)) {

@@ -1,20 +1,24 @@
 import { getRoomApi } from './room-api.js'
 
 const STORAGE_KEY = 'mahjong-current-room'
-const authError = error => ['UNAUTHORIZED', 'AUTH_REQUIRED'].includes(error?.code) ||
-  /^uni-id-(token|check-token|account|user)/.test(String(error?.code || error?.errCode || ''))
+const authError = error => ['UNAUTHORIZED', 'AUTH_REQUIRED'].includes(error?.errCode || error?.code) ||
+  /^uni-id-(token|check-token|account|user)/.test(String(error?.errCode || error?.code || ''))
 const sessionError = code => Object.assign(new Error(code), { code })
 // Business rejections resolve pending intent as unsuccessful. RATE_LIMITED runs
 // before deduplication, so retain an uncertain id for later reconciliation.
 const rejectedActions = new Set(['VERSION_CONFLICT', 'INVALID_ACTION', 'NOT_YOUR_TURN',
   'TILE_NOT_IN_HAND', 'MISSING_SUIT_FIRST', 'INVALID_WIN', 'DECISION_EXPIRED',
+  'INVALID_EXCHANGE', 'INVALID_KONG',
   'ROOM_NOT_STARTED', 'ROOM_NOT_FOUND', 'NOT_IN_ROOM', 'INVALID_ROOM_CODE',
   'INVALID_ACTION_ID', 'ACTION_LIMIT_REACHED', 'UNKNOWN_PLAYER'])
 
 // Storage is deliberately limited to a resumable public cursor, never a snapshot.
 export function createRoomSession({ api = getRoomApi(),
   storage = { get: key => uni.getStorageSync(key), set: (key, value) => uni.setStorageSync(key, value) },
-  clock = Date.now, scheduler = { setTimeout, clearTimeout },
+  clock = Date.now, scheduler = {
+    setTimeout: (callback, delay) => globalThis.setTimeout(callback, delay),
+    clearTimeout: timerId => globalThis.clearTimeout(timerId),
+  },
   onAuthRequired = () => { if (typeof uni !== 'undefined') uni.navigateTo({ url: '/pages/account/login' }) },
 } = {}) {
   const saved = storage.get(STORAGE_KEY)
@@ -23,7 +27,8 @@ export function createRoomSession({ api = getRoomApi(),
     get countdown() {
       const deadline = state.snapshot?.deadlineAt
       if (!Number.isFinite(deadline)) return 0
-      return Math.max(0, Math.min(10, Math.ceil((deadline - (clock() + serverOffset)) / 1000)))
+      const limit = state.snapshot?.phase === 'exchange3' ? 30 : state.snapshot?.phase === 'select_suit' ? 20 : 10
+      return Math.max(0, Math.min(limit, Math.ceil((deadline - (clock() + serverOffset)) / 1000)))
     },
   }
   const events = []
@@ -49,8 +54,8 @@ export function createRoomSession({ api = getRoomApi(),
     }
     events.sort((a, b) => a.sequence - b.sequence)
     state.lastSequence = Math.max(state.lastSequence, snapshot.lastEventSequence || 0,
-      events.at(-1)?.sequence || 0)
-    storage.set(STORAGE_KEY, { roomCode: state.roomCode, lastSequence: state.lastSequence })
+      events.length ? events[events.length - 1].sequence : 0)
+    storage.set(STORAGE_KEY, { roomCode: state.roomCode, lastSequence: state.lastSequence, updatedAt: clock() })
     failures = 0
     state.error = null
     state.status = 'connected'
@@ -69,11 +74,15 @@ export function createRoomSession({ api = getRoomApi(),
   function schedule(token) {
     cancelTimer()
     if (!active(token)) return
+    const room = state.snapshot
+    const interval = room?.status === 'lobby' ? 8000 : room?.status === 'finished' ? 15000
+      : room?.phase === 'claim' ? 1000 : 2000
+    const delay = failures ? Math.min(60000, 2000 * 2 ** Math.min(failures, 5)) : interval
     timer = scheduler.setTimeout(async () => {
       timer = null
       try { await refresh(token) } catch { /* State retains the error for the view. */ }
       if (active(token)) schedule(token)
-    }, Math.min(30000, 1000 * 2 ** Math.min(failures, 5)))
+    }, delay)
   }
   async function refresh(token) {
     try {
@@ -93,7 +102,8 @@ export function createRoomSession({ api = getRoomApi(),
     state.snapshot = null
     state.pendingAction = null
   }
-  async function connect(code = state.roomCode) {
+  async function connect(code = state.roomCode, initialSnapshot = null) {
+    const confirmed = code === state.roomCode && state.status !== 'stopped' ? state.snapshot : null
     stop()
     if (!code) throw sessionError('ROOM_REQUIRED')
     if (code !== state.roomCode) {
@@ -101,10 +111,17 @@ export function createRoomSession({ api = getRoomApi(),
       events.splice(0)
     }
     state.roomCode = code
+    if (confirmed) state.snapshot = confirmed
     state.status = 'connecting'
     failures = 0
     const token = generation
-    try { return await refresh(token) }
+    try {
+      if (initialSnapshot?.code === code) {
+        accept(initialSnapshot)
+        return initialSnapshot
+      }
+      return await refresh(token)
+    }
     finally { if (active(token)) schedule(token) }
   }
   function submit(action) {

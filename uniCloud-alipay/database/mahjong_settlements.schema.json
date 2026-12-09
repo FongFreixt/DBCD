@@ -1,0 +1,89 @@
+{
+  "bsonType": "object",
+  "required": [
+    "owner_id",
+    "game_id",
+    "round_id",
+    "player_id",
+    "auto_score",
+    "final_score",
+    "total_fan",
+    "multiplier"
+  ],
+  "permission": {
+    "read": "doc.owner_id == auth.uid",
+    "create": false,
+    "update": false,
+    "delete": false
+  },
+  "properties": {
+    "owner_id": {
+      "bsonType": "string",
+      "foreignKey": "uni-id-users._id",
+      "forceDefaultValue": {
+        "$env": "uid"
+      }
+    },
+    "created_at": {
+      "bsonType": "timestamp",
+      "defaultValue": {
+        "$env": "now"
+      }
+    },
+    "updated_at": {
+      "bsonType": "timestamp",
+      "defaultValue": {
+        "$env": "now"
+      }
+    },
+    "game_id": {
+      "bsonType": "string",
+      "foreignKey": "mahjong_games._id"
+    },
+    "round_id": {
+      "bsonType": "string",
+      "foreignKey": "mahjong_rounds._id"
+    },
+    "player_id": {
+      "bsonType": "string",
+      "foreignKey": "mahjong_players._id"
+    },
+    "win_type": {
+      "bsonType": "string"
+    },
+    "fan_types": {
+      "bsonType": "array",
+      "arrayType": "string"
+    },
+    "base_pattern": {
+      "bsonType": "string"
+    },
+    "root_count": {
+      "bsonType": "int"
+    },
+    "add_on_fan": {
+      "bsonType": "int"
+    },
+    "total_fan": {
+      "bsonType": "string"
+    },
+    "multiplier": {
+      "bsonType": "string"
+    },
+    "kong_score": {
+      "bsonType": "string"
+    },
+    "draw_score": {
+      "bsonType": "string"
+    },
+    "auto_score": {
+      "bsonType": "string"
+    },
+    "final_score": {
+      "bsonType": "string"
+    },
+    "request_id": {
+      "bsonType": "string"
+    }
+  }
+}

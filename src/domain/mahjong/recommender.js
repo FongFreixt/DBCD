@@ -24,17 +24,21 @@ function isIsolatedTerminal(tile, counts) {
   return neighbors.every((value) => !counts.get(`${value}${suit}`))
 }
 
-export function recommendDiscards({ hand, missingSuit, visibleTiles, opponentMissingSuits, turn }) {
+export function recommendDiscards({ hand, missingSuit, visibleTiles, opponentMissingSuits, turn, meldCount = 0 }) {
   const handCounts = countTiles(hand)
   const visibleCounts = countTiles([...hand, ...visibleTiles])
-  const currentDistance = analyzeHand(hand).distance
+  const currentDistance = analyzeHand(hand, meldCount).distance
 
   const candidates = [...handCounts.keys()].map((tile) => {
     const remainingHand = [...hand]
     remainingHand.splice(remainingHand.indexOf(tile), 1)
 
-    const distance = analyzeHand(remainingHand).distance
-    const draws = effectiveDraws(remainingHand, visibleCounts)
+    const distance = analyzeHand(remainingHand, meldCount).distance
+    const excludeMissing = Boolean(missingSuit) && !remainingHand.some(value => value[1] === missingSuit)
+    const draws = effectiveDraws(remainingHand, visibleCounts, meldCount, {
+      missingSuit: excludeMissing ? missingSuit : null,
+      currentDistance: distance,
+    })
     const effectiveCount = draws.length
     const remainingCount = draws.reduce((total, draw) => total + draw.remaining, 0)
     const activeOpponents = opponentMissingSuits.filter((suit) => suit !== tile[1]).length

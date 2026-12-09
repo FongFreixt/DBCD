@@ -7,7 +7,7 @@ describe('packaged photographic tiles', () => {
     const paths = []
     for (const suit of ['w', 't', 's']) for (let rank = 1; rank <= 9; rank++) {
       const path = tileImage(`${rank}${suit}`)
-      expect(path).toBe(`/static/tiles/${rank}${suit}.png`)
+      expect(path).toBe(`/static/tiles-v2/${rank}${suit}.png`)
       paths.push(path)
     }
     expect(backImage).toBe('/static/tiles/back.png')

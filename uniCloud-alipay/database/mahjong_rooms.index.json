@@ -1,1 +1,14 @@
-[]
+[
+  {
+    "IndexName": "last_active_idx",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [
+        {
+          "Name": "lastActiveAt",
+          "Direction": "1"
+        }
+      ],
+      "MgoIsUnique": false
+    }
+  }
+]

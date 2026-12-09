@@ -122,4 +122,15 @@ describe('recommendDiscards', () => {
     )
     expect(duplicate.reasons).not.toContain('拆出完整顺子或刻子')
   })
+
+  it('supports a concealed hand reduced by an exposed meld', () => {
+    const result = recommendDiscards({
+      hand: ['1t','2t','3t','4t','5t','6t','7t','8t','9t','5w','5w'],
+      meldCount: 1, missingSuit: 's', visibleTiles: [], opponentMissingSuits: [], turn: 3,
+    })
+    expect(result).toHaveLength(3)
+    const remaining = ['1t','2t','3t','4t','5t','6t','7t','8t','9t','5w','5w']
+    remaining.splice(remaining.indexOf(result[0].tile), 1)
+    expect(result[0].distance).toBe(analyzeHand(remaining, 1).distance)
+  })
 })

@@ -1,0 +1,16 @@
+[
+  {
+    "IndexName": "code_hash_unique",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [{ "Name": "code_hash", "Direction": "1" }],
+      "MgoIsUnique": true
+    }
+  },
+  {
+    "IndexName": "uid_unique",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [{ "Name": "uid", "Direction": "1" }],
+      "MgoIsUnique": true
+    }
+  }
+]

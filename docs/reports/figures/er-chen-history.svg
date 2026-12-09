@@ -1,0 +1,157 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1180" viewBox="0 0 1800 1180" role="img" aria-label="四川麻将历史牌局 Chen 记法 ER 图">
+<rect width="1800" height="1180" fill="#FAFCF9"/>
+<text x="900" y="63" text-anchor="middle" style="font:700 38px Microsoft YaHei,sans-serif;fill:#173F30">四川麻将系统 · 历史牌局概念 ER 图</text>
+<path d="M 65 90 H 1735" style="fill:none;stroke:#A6C2AD;stroke-width:2"/>
+<text x="900" y="126" text-anchor="middle" style="font:400 18px Microsoft YaHei,sans-serif;fill:#5D7665">Chen 记法：矩形＝实体  菱形＝联系  椭圆＝属性  1 / M / N＝基数</text>
+<path d="M 260 354 L 337 354" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 493 354 L 558 354" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 762 354 L 837 354" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 993 354 L 1058 354" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 1262 354 L 1337 354" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 1493 354 L 1558 354" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<text x="296" y="338" text-anchor="middle" style="font:700 20px Microsoft YaHei,sans-serif;fill:#8B5B2C">1</text>
+<text x="531" y="338" text-anchor="middle" style="font:700 20px Microsoft YaHei,sans-serif;fill:#8B5B2C">N</text>
+<text x="798" y="338" text-anchor="middle" style="font:700 20px Microsoft YaHei,sans-serif;fill:#8B5B2C">M</text>
+<text x="1026" y="338" text-anchor="middle" style="font:700 20px Microsoft YaHei,sans-serif;fill:#8B5B2C">N</text>
+<text x="1297" y="338" text-anchor="middle" style="font:700 20px Microsoft YaHei,sans-serif;fill:#8B5B2C">1</text>
+<text x="1531" y="338" text-anchor="middle" style="font:700 20px Microsoft YaHei,sans-serif;fill:#8B5B2C">N</text>
+<path d="M 96 309 L 86 203" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 220 309 L 230 203" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 123 309 L 86 288" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 193 309 L 230 288" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<ellipse cx="86" cy="170" rx="64" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="86" y="177" text-anchor="middle" style="font:700 19px Microsoft YaHei,sans-serif;fill:#315747;text-decoration:underline">_id</text>
+<path d="M 66 182 H 106" style="fill:none;stroke:#315747;stroke-width:1.5"/>
+<ellipse cx="230" cy="170" rx="64" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="230" y="177" text-anchor="middle" style="font:400 19px Microsoft YaHei,sans-serif;fill:#315747">username</text>
+<ellipse cx="86" cy="255" rx="64" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="86" y="262" text-anchor="middle" style="font:400 19px Microsoft YaHei,sans-serif;fill:#315747">mobile</text>
+<ellipse cx="230" cy="255" rx="64" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="230" y="262" text-anchor="middle" style="font:400 19px Microsoft YaHei,sans-serif;fill:#315747">password</text>
+<path d="M 598 309 L 588 203" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 722 309 L 732 203" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 625 309 L 588 288" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 695 309 L 732 288" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<ellipse cx="588" cy="170" rx="64" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="588" y="177" text-anchor="middle" style="font:700 19px Microsoft YaHei,sans-serif;fill:#315747;text-decoration:underline">_id</text>
+<path d="M 568 182 H 608" style="fill:none;stroke:#315747;stroke-width:1.5"/>
+<ellipse cx="732" cy="170" rx="64" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="732" y="177" text-anchor="middle" style="font:400 19px Microsoft YaHei,sans-serif;fill:#315747">owner_id</text>
+<ellipse cx="588" cy="255" rx="64" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="588" y="262" text-anchor="middle" style="font:400 19px Microsoft YaHei,sans-serif;fill:#315747">nickname</text>
+<ellipse cx="732" cy="255" rx="64" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="732" y="262" text-anchor="middle" style="font:400 19px Microsoft YaHei,sans-serif;fill:#315747">avatar_url</text>
+<path d="M 1098 309 L 1088 203" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 1222 309 L 1232 203" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 1125 309 L 1088 288" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 1195 309 L 1232 288" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<ellipse cx="1088" cy="170" rx="64" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="1088" y="177" text-anchor="middle" style="font:700 19px Microsoft YaHei,sans-serif;fill:#315747;text-decoration:underline">_id</text>
+<path d="M 1068 182 H 1108" style="fill:none;stroke:#315747;stroke-width:1.5"/>
+<ellipse cx="1232" cy="170" rx="64" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="1232" y="177" text-anchor="middle" style="font:400 19px Microsoft YaHei,sans-serif;fill:#315747">owner_id</text>
+<ellipse cx="1088" cy="255" rx="64" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="1088" y="262" text-anchor="middle" style="font:400 19px Microsoft YaHei,sans-serif;fill:#315747">base_score</text>
+<ellipse cx="1232" cy="255" rx="64" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="1232" y="262" text-anchor="middle" style="font:400 19px Microsoft YaHei,sans-serif;fill:#315747">status</text>
+<path d="M 1598 309 L 1588 203" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 1722 309 L 1732 203" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 1625 309 L 1588 288" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 1695 309 L 1732 288" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<ellipse cx="1588" cy="170" rx="64" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="1588" y="177" text-anchor="middle" style="font:700 19px Microsoft YaHei,sans-serif;fill:#315747;text-decoration:underline">_id</text>
+<path d="M 1568 182 H 1608" style="fill:none;stroke:#315747;stroke-width:1.5"/>
+<ellipse cx="1732" cy="170" rx="64" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="1732" y="177" text-anchor="middle" style="font:400 19px Microsoft YaHei,sans-serif;fill:#315747">game_id</text>
+<ellipse cx="1588" cy="255" rx="64" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="1588" y="262" text-anchor="middle" style="font:400 19px Microsoft YaHei,sans-serif;fill:#315747">status</text>
+<ellipse cx="1732" cy="255" rx="64" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="1732" y="262" text-anchor="middle" style="font:400 19px Microsoft YaHei,sans-serif;fill:#315747">version</text>
+<path d="M 915 402 L 915 471" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<ellipse cx="915" cy="507" rx="75" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="915" y="514" text-anchor="middle" style="font:400 19px Microsoft YaHei,sans-serif;fill:#315747">座位 seat</text>
+<path d="M 875 386 L 730 487" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 955 386 L 1100 487" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<ellipse cx="730" cy="520" rx="92" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="730" y="527" text-anchor="middle" style="font:400 19px Microsoft YaHei,sans-serif;fill:#315747">initial_score</text>
+<ellipse cx="1100" cy="520" rx="92" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="1100" y="527" text-anchor="middle" style="font:400 19px Microsoft YaHei,sans-serif;fill:#315747">final_score</text>
+<path d="M 1660 399 L 970 599" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 970 695 L 970 770" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<text x="944" y="718" text-anchor="middle" style="font:700 20px Microsoft YaHei,sans-serif;fill:#8B5B2C">N</text>
+<path d="M 1660 399 L 1300 599" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 1300 695 L 1300 770" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<text x="1274" y="718" text-anchor="middle" style="font:700 20px Microsoft YaHei,sans-serif;fill:#8B5B2C">N</text>
+<path d="M 1660 399 L 1660 599" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 1660 695 L 1660 770" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<text x="1634" y="718" text-anchor="middle" style="font:700 20px Microsoft YaHei,sans-serif;fill:#8B5B2C">N</text>
+<text x="1609" y="445" text-anchor="middle" style="font:700 20px Microsoft YaHei,sans-serif;fill:#8B5B2C">1</text>
+<text x="1463" y="484" text-anchor="middle" style="font:700 20px Microsoft YaHei,sans-serif;fill:#8B5B2C">1</text>
+<text x="1691" y="478" text-anchor="middle" style="font:700 20px Microsoft YaHei,sans-serif;fill:#8B5B2C">1</text>
+<path d="M 915 860 L 906 899" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 1025 860 L 1034 899" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 970 860 L 970 977" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<ellipse cx="906" cy="932" rx="60" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="906" y="939" text-anchor="middle" style="font:700 19px Microsoft YaHei,sans-serif;fill:#315747;text-decoration:underline">_id</text>
+<path d="M 886 944 H 926" style="fill:none;stroke:#315747;stroke-width:1.5"/>
+<ellipse cx="1034" cy="932" rx="60" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="1034" y="939" text-anchor="middle" style="font:400 19px Microsoft YaHei,sans-serif;fill:#315747">round_id</text>
+<ellipse cx="970" cy="1010" rx="75" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="970" y="1017" text-anchor="middle" style="font:400 19px Microsoft YaHei,sans-serif;fill:#315747">sequence</text>
+<path d="M 1245 860 L 1236 899" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 1355 860 L 1364 899" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 1300 860 L 1300 977" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<ellipse cx="1236" cy="932" rx="60" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="1236" y="939" text-anchor="middle" style="font:700 19px Microsoft YaHei,sans-serif;fill:#315747;text-decoration:underline">_id</text>
+<path d="M 1216 944 H 1256" style="fill:none;stroke:#315747;stroke-width:1.5"/>
+<ellipse cx="1364" cy="932" rx="60" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="1364" y="939" text-anchor="middle" style="font:400 19px Microsoft YaHei,sans-serif;fill:#315747">round_id</text>
+<ellipse cx="1300" cy="1010" rx="75" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="1300" y="1017" text-anchor="middle" style="font:400 19px Microsoft YaHei,sans-serif;fill:#315747">tiles</text>
+<path d="M 1605 860 L 1596 899" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 1715 860 L 1724 899" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<path d="M 1660 860 L 1660 977" style="fill:none;stroke:#688E75;stroke-width:2.5"/>
+<ellipse cx="1596" cy="932" rx="60" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="1596" y="939" text-anchor="middle" style="font:700 19px Microsoft YaHei,sans-serif;fill:#315747;text-decoration:underline">_id</text>
+<path d="M 1576 944 H 1616" style="fill:none;stroke:#315747;stroke-width:1.5"/>
+<ellipse cx="1724" cy="932" rx="60" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="1724" y="939" text-anchor="middle" style="font:400 19px Microsoft YaHei,sans-serif;fill:#315747">round_id</text>
+<ellipse cx="1660" cy="1010" rx="75" ry="33" fill="#FFFFFF" stroke="#8BAE97" stroke-width="2.5"/>
+<text x="1660" y="1017" text-anchor="middle" style="font:400 19px Microsoft YaHei,sans-serif;fill:#315747">final_score</text>
+<rect x="56" y="309" width="204" height="90" fill="#E4F0E6" stroke="#235D42" stroke-width="3"/>
+<text x="158" y="352" text-anchor="middle" style="font:700 24px Microsoft YaHei,sans-serif;fill:#174B34">用户</text>
+<text x="158" y="381" text-anchor="middle" style="font:400 15px Microsoft YaHei,sans-serif;fill:#607969">uni-id-users</text>
+<polygon points="415,306 494,354 415,402 336,354" fill="#FFF3DC" stroke="#A47635" stroke-width="3"/>
+<text x="415" y="358" text-anchor="middle" style="font:700 22px Microsoft YaHei,sans-serif;fill:#704C20">拥有</text>
+<rect x="558" y="309" width="204" height="90" fill="#E4F0E6" stroke="#235D42" stroke-width="3"/>
+<text x="660" y="352" text-anchor="middle" style="font:700 24px Microsoft YaHei,sans-serif;fill:#174B34">玩家档案</text>
+<text x="660" y="381" text-anchor="middle" style="font:400 15px Microsoft YaHei,sans-serif;fill:#607969">mahjong_players</text>
+<polygon points="915,306 994,354 915,402 836,354" fill="#FFF3DC" stroke="#A47635" stroke-width="3"/>
+<text x="915" y="358" text-anchor="middle" style="font:700 22px Microsoft YaHei,sans-serif;fill:#704C20">参与</text>
+<text x="915" y="425" text-anchor="middle" style="font:400 15px Microsoft YaHei,sans-serif;fill:#8D6E43">mahjong_game_players</text>
+<rect x="1058" y="309" width="204" height="90" fill="#E4F0E6" stroke="#235D42" stroke-width="3"/>
+<text x="1160" y="352" text-anchor="middle" style="font:700 24px Microsoft YaHei,sans-serif;fill:#174B34">历史牌局</text>
+<text x="1160" y="381" text-anchor="middle" style="font:400 15px Microsoft YaHei,sans-serif;fill:#607969">mahjong_games</text>
+<polygon points="1415,306 1494,354 1415,402 1336,354" fill="#FFF3DC" stroke="#A47635" stroke-width="3"/>
+<text x="1415" y="358" text-anchor="middle" style="font:700 22px Microsoft YaHei,sans-serif;fill:#704C20">包含</text>
+<rect x="1558" y="309" width="204" height="90" fill="#E4F0E6" stroke="#235D42" stroke-width="3"/>
+<text x="1660" y="352" text-anchor="middle" style="font:700 24px Microsoft YaHei,sans-serif;fill:#174B34">回合</text>
+<text x="1660" y="381" text-anchor="middle" style="font:400 15px Microsoft YaHei,sans-serif;fill:#607969">mahjong_rounds</text>
+<polygon points="970,599 1049,647 970,695 891,647" fill="#FFF3DC" stroke="#A47635" stroke-width="3"/>
+<text x="970" y="651" text-anchor="middle" style="font:700 22px Microsoft YaHei,sans-serif;fill:#704C20">记录</text>
+<polygon points="1300,599 1379,647 1300,695 1221,647" fill="#FFF3DC" stroke="#A47635" stroke-width="3"/>
+<text x="1300" y="651" text-anchor="middle" style="font:700 22px Microsoft YaHei,sans-serif;fill:#704C20">保存</text>
+<polygon points="1660,599 1739,647 1660,695 1581,647" fill="#FFF3DC" stroke="#A47635" stroke-width="3"/>
+<text x="1660" y="651" text-anchor="middle" style="font:700 22px Microsoft YaHei,sans-serif;fill:#704C20">产生</text>
+<rect x="868" y="770" width="204" height="90" fill="#E4F0E6" stroke="#235D42" stroke-width="3"/>
+<text x="970" y="813" text-anchor="middle" style="font:700 24px Microsoft YaHei,sans-serif;fill:#174B34">操作</text>
+<text x="970" y="842" text-anchor="middle" style="font:400 15px Microsoft YaHei,sans-serif;fill:#607969">mahjong_actions</text>
+<rect x="1198" y="770" width="204" height="90" fill="#E4F0E6" stroke="#235D42" stroke-width="3"/>
+<text x="1300" y="813" text-anchor="middle" style="font:700 24px Microsoft YaHei,sans-serif;fill:#174B34">手牌快照</text>
+<text x="1300" y="842" text-anchor="middle" style="font:400 15px Microsoft YaHei,sans-serif;fill:#607969">mahjong_hands</text>
+<rect x="1558" y="770" width="204" height="90" fill="#E4F0E6" stroke="#235D42" stroke-width="3"/>
+<text x="1660" y="813" text-anchor="middle" style="font:700 24px Microsoft YaHei,sans-serif;fill:#174B34">结算</text>
+<text x="1660" y="842" text-anchor="middle" style="font:400 15px Microsoft YaHei,sans-serif;fill:#607969">mahjong_settlements</text>
+<rect x="60" y="1100" width="1680" height="55" rx="10" fill="#EEF5EF"/>
+<text x="897" y="1133" text-anchor="middle" style="font:400 17px Microsoft YaHei,sans-serif;fill:#5B6F60">“参与”是 M:N 联系，落库为 mahjong_game_players；椭圆为代表属性，统计缓存属于派生数据。</text>
+</svg>

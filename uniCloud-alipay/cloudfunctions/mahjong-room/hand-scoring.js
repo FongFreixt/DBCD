@@ -87,7 +87,7 @@ function isAllTriplets(hand, melds) {
   let sets = 0
   for (const count of countTiles(hand).values()) {
     if (count === 2) pairs++
-    else if (count === 3 || count === 4) sets++
+    else if (count === 3) sets++
     else return false
   }
   return pairs === 1 && sets + melds.length === 4

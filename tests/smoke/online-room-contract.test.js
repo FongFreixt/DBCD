@@ -27,7 +27,7 @@ describe('online room release privacy contract (local only)', () => {
     await expect(authorize(context, { db, checkToken: async () => ({ errCode: 'uni-id-token-expired' }) }))
       .rejects.toMatchObject({ code: 'uni-id-token-expired' })
     await db.insert('uni-id-users', { _id: 'real', status: 0 })
-    expect(await authorize(context, { db, checkToken: async () => ({ uid: 'real' }) })).toEqual({ uid: 'real' })
+    expect(await authorize(context, { db, checkToken: async () => ({ uid: 'real' }) })).toEqual({ uid: 'real', nickname: '' })
   })
 
   it('keeps wall, opponent hands and private event payloads out of every viewer projection', () => {
@@ -60,7 +60,15 @@ describe('online room release privacy contract (local only)', () => {
     const input = { roomCode: created.code }
     for (const uid of ['b', 'c', 'd']) safe(await service(uid).joinRoom(input), uid)
     for (const uid of ['a', 'b', 'c', 'd']) safe(await service(uid).setReady({ ...input, ready: true }), uid)
-    const started = await service('a').startRoom(input)
+    let started = await service('a').startRoom(input)
+    for (const uid of ['a', 'b', 'c', 'd']) {
+      const own = await service(uid).snapshot(input)
+      const hand = own.players.find(player => player.uid === uid).hand
+      const suit = ['w', 't', 's'].find(value => hand.filter(tile => tile.endsWith(value)).length >= 3)
+      started = await service(uid).submit({ ...input, actionId: `exchange-${uid}`, expectedVersion: started.version,
+        action: { type: 'exchange3', tiles: hand.filter(tile => tile.endsWith(suit)).slice(0, 3) } })
+    }
+    started = await service('a').snapshot(input)
     safe(started, 'a')
     safe(await service('a').submit({ ...input, actionId: 'contract-suit', expectedVersion: started.version,
       action: { type: 'select_suit', suit: 'w' } }), 'a')

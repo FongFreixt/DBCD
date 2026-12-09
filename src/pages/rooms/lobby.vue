@@ -1,29 +1,34 @@
 <template>
   <view class="page lobby">
     <text class="heading">四人联机</text>
-    <text class="hint">各人用自己的手机入座，准备后由房主开局。</text>
+    <text class="hint">真人用房间码入座，空位也可以加入人机。</text>
     <view v-if="!view" class="entry">
-      <label>每番底分<input v-model.number="baseScore" type="number" /></label>
-      <button :disabled="busy" @click="create">创建房间</button>
-      <label>房间码<input v-model="roomCode" maxlength="8" placeholder="输入 8 位房间码" /></label>
-      <button :disabled="busy" @click="join">加入房间</button>
+      <view class="entry-block create-block" :class="{ highlighted: entryMode === 'create' }"><view class="block-head"><text class="block-number">01</text><view><text class="block-title">我来开桌</text><text class="block-hint">设置底分，生成房间码分享给朋友。</text></view></view><label>每番底分<input v-model.number="baseScore" type="number" /></label><button type="primary" :disabled="busy" @click="create">创建房间</button></view>
+      <view class="entry-block" :class="{ highlighted: entryMode === 'join' }"><view class="block-head"><text class="block-number">02</text><view><text class="block-title">加入朋友的牌桌</text><text class="block-hint">输入房主发来的 8 位房间码。</text></view></view><label>房间码<input v-model="roomCode" maxlength="8" :focus="entryMode === 'join'" placeholder="输入房间码" /></label><button :disabled="busy" @click="join">加入房间</button></view>
     </view>
     <template v-else>
-      <text class="room-code">房间码 {{ view.code }}</text>
-      <text class="hint">底分 {{ view.baseScore }} · 血战到底</text>
+      <view class="room-ticket"><view class="ticket-row"><view><text class="ticket-label">分享房间码，邀请朋友入座</text><text class="room-code">{{ view.code }}</text></view><button class="copy-code" size="mini" @click="copyCode">复制房间码</button></view><text class="ticket-rule">底分 {{ view.baseScore }} · 血战到底</text></view>
       <view class="seats">
-        <view v-for="(seat, index) in seats" :key="index" class="seat">
+        <view v-for="(seat, index) in seats" :key="index" class="seat" :class="{ occupied: seat }">
           <text class="seat-title">{{ ['东', '南', '西', '北'][index] }}</text>
-          <text>{{ seat ? seatName(seat) : '等待入座' }}</text>
-          <text>{{ seat ? (seat.ready ? '已准备' : '未准备') : '空位' }}{{ seat?.uid === view.hostUid ? ' · 房主' : '' }}</text>
+          <view v-if="seat" class="seat-person"><cloud-image v-if="seat.avatarUrl" :src="seat.avatarUrl" width="66rpx" height="66rpx" border-radius="50%" mode="aspectFill" /><view v-else class="seat-avatar-fallback">{{ seatName(seat).slice(0, 1) }}</view><text class="seat-name">{{ seatName(seat) }}</text></view>
+          <text v-else class="seat-name">等待入座</text>
+          <text class="seat-state">{{ seat ? (seat.isBot ? '人机 · 已准备' : seat.ready ? '已准备' : '未准备') : '空位' }}{{ seat?.uid === view.hostUid ? ' · 房主' : '' }}</text>
+          <button v-if="seat?.isBot && view.hostUid === uid && view.status === 'lobby'" class="bot-remove" :disabled="busy" @click="removeBot(seat.uid)">移除人机</button>
         </view>
       </view>
-      <button v-if="view.status !== 'lobby'" :disabled="syncStatus !== 'connected'" @click="enterMatch">返回对局</button>
-      <button v-if="view.status === 'lobby'" :disabled="busy || syncStatus !== 'connected'" @click="ready">{{ ownSeat?.ready ? '取消准备' : '准备' }}</button>
-      <button v-if="view.hostUid === uid" :disabled="!canStart || busy" @click="start">开始对局</button>
-      <text class="hint">四人全部准备后才能开始</text>
+      <view class="room-actions">
+        <button v-if="view.status !== 'lobby'" type="primary" :disabled="syncStatus !== 'connected'" @click="enterMatch">返回对局</button>
+        <button v-if="view.status === 'finished' && view.hostUid === uid" :disabled="busy || syncStatus !== 'connected'" @click="rematch">再来一局</button>
+        <button v-if="view.status === 'lobby'" :type="ownSeat?.ready ? 'default' : 'primary'" :disabled="busy || syncStatus !== 'connected'" @click="ready">{{ ownSeat?.ready ? '取消准备' : '准备' }}</button>
+        <button v-if="view.status === 'lobby' && view.hostUid === uid && view.seats.length < 4" :disabled="busy || syncStatus !== 'connected'" @click="addBot">加入人机</button>
+        <button v-if="view.hostUid === uid" :type="canStart ? 'primary' : 'default'" :disabled="!canStart || busy" @click="start">开始对局</button>
+        <button v-if="view.status === 'lobby' || view.status === 'finished'" class="leave-room" :disabled="busy || syncStatus !== 'connected'" @click="leave">退出房间</button>
+      </view>
+      <text class="hint">四个座位都准备好后，房主可以开始对局。真人入座时可替换人机。</text>
     </template>
-    <text role="status" aria-live="polite">{{ syncStatus === 'connected' ? '已同步' : syncStatus === 'offline' ? '连接中断，正在重试同步' : '正在同步' }}</text>
+    <text class="sync-status" :class="{ connected: syncStatus === 'connected', disconnected: syncStatus === 'offline' || syncStatus === 'auth-required' }" role="status" aria-live="polite">{{ syncStatus === 'connected' ? '已同步' : syncStatus === 'offline' ? explain(session?.state.error) : syncStatus === 'auth-required' ? '登录已失效，请重新登录' : '正在同步' }}</text>
+    <button v-if="syncStatus === 'offline' && roomCode" :disabled="busy" @click="resumeOrJoin">立即重连</button>
     <text v-if="message" class="message" role="alert">{{ message }}</text>
   </view>
 </template>
@@ -35,27 +40,50 @@ import { getRoomApi } from '../../features/rooms/room-api.js'
 import { createRoomSession } from '../../features/rooms/room-session.js'
 import { requireAuth } from '../../features/auth/require-auth.js'
 import { getAuthSession } from '../../features/auth/session.js'
+import CloudImage from '../../uni_modules/uni-id-pages/components/cloud-image/cloud-image.vue'
 
-const roomCode = ref(''), baseScore = ref(6), busy = ref(false), message = ref('')
+const roomCode = ref(''), baseScore = ref(6), busy = ref(false), message = ref(''), entryMode = ref('')
 const view = ref(null), syncStatus = ref('stopped'), uid = ref('')
 const seats = computed(() => Array.from({ length: 4 }, (_, index) => view.value?.seats?.[index] || null))
 const ownSeat = computed(() => view.value?.seats?.find(seat => seat.uid === uid.value))
 const canStart = computed(() => syncStatus.value === 'connected' && view.value?.status === 'lobby' && view.value?.hostUid === uid.value &&
   view.value?.seats?.length === 4 && view.value.seats.every(seat => seat.ready))
-let api, session, timer, active = false, moving = false, generation = 0, stayInRoom = false
+let api, session, timer, active = false, moving = false, generation = 0, stayInRoom = false, lastViewKey = ''
+function copyCode() {
+  if (!view.value?.code) return
+  uni.setClipboardData({ data: view.value.code, success: () => uni.showToast({ title: '房间码已复制', icon: 'none' }) })
+}
 function seatName(seat) {
-  return seat.nickname || (seat.uid === uid.value ? (getAuthSession().userInfo?.nickname || '我') : seat.uid)
+  const name = seat.nickname || (seat.uid === uid.value ? getAuthSession().userInfo?.nickname : '')
+  return name || '牌友'
 }
 function explain(error) {
-  return ({ ROOM_NOT_FOUND: '房间不存在，请核对房间码', INVALID_ROOM_CODE: '请输入 8 位有效房间码（大写字母或 2–9）',
+  const code = error?.errCode || error?.code
+  const known = ({ ROOM_NOT_FOUND: '房间不存在，请核对房间码', INVALID_ROOM_CODE: '请输入 8 位有效房间码（大写字母或 2–9）',
     ROOM_FULL: '房间已满，请联系房主确认', ROOM_ALREADY_STARTED: '房间已开局，请确认是否为原来的房间',
-    ROOM_NOT_READY: '请等待四位玩家全部准备', HOST_REQUIRED: '只有房主可以开始对局',
-    RATE_LIMITED: '操作太频繁，请稍后重试', AUTH_REQUIRED: '请先登录', UNAUTHORIZED: '登录已失效，请重新登录' })[error?.code] || '连接失败，请检查网络后重试'
+    ROOM_NOT_READY: '请等待四位玩家全部准备', HOST_REQUIRED: '只有房主可以执行此操作', NOT_IN_ROOM: '尚未加入这个房间',
+    BOT_NOT_FOUND: '人机座位不存在，请刷新房间', ROUND_NOT_FINISHED: '当前对局尚未结束',
+    RATE_LIMITED: '操作太频繁，请稍后重试', AUTH_REQUIRED: '请先登录', UNAUTHORIZED: '登录已失效，请重新登录',
+    INTERNAL_ERROR: '云端房间服务异常，请检查 mahjong-room 上传与云函数日志' })[code]
+  if (known) return known
+  const detail = [code, error?.errMsg || error?.message].filter(Boolean).map(value => String(value).replace(/\s+/g, ' ').slice(0, 80))
+  return detail.length ? `连接中断（${[...new Set(detail)].join('：')}），正在重试` : '连接中断，正在重试；请检查手机网络与云空间'
+}
+function snapshotKey(snap) {
+  if (!snap) return ''
+  const seatSummary = (snap.seats || []).map(s => `${s.uid}:${s.ready}:${s.nickname || ''}:${s.avatarUrl || ''}:${s.isBot || ''}`).join('|')
+  return `${snap.code}|${snap.status}|${snap.hostUid}|${snap.version}|${seatSummary}`
 }
 function sync() {
   if (!active || !session) return
-  view.value = session.state.snapshot ? { ...session.state.snapshot } : null
+  const snap = session.state.snapshot
+  const nextKey = snapshotKey(snap)
+  if (nextKey !== lastViewKey) {
+    lastViewKey = nextKey
+    view.value = snap ? { ...snap } : null
+  }
   syncStatus.value = session.state.status
+  if (syncStatus.value === 'connected' && message.value === '连接中断，正在重试；请检查手机网络与云空间') message.value = ''
   if (view.value && ['playing', 'finished'].includes(view.value.status) && !stayInRoom) enterMatch()
 }
 function enterMatch() {
@@ -79,54 +107,132 @@ async function run(operation) {
     await operation(token)
   } catch (error) {
     if (active && token === generation) {
-      message.value = explain(error)
+      message.value = session?.state.status === 'offline' ? '' : explain(error)
       if (['UNAUTHORIZED', 'AUTH_REQUIRED'].includes(error?.code)) uni.navigateTo({ url: '/pages/account/login' })
     }
   }
   finally { if (token === generation) { busy.value = false; sync() } }
 }
-async function connect(code, token) {
+async function connect(code, token, snapshot) {
   if (!active || token !== generation) return
   roomCode.value = code
-  await session.connect(code)
+  await (snapshot ? session.connect(code, snapshot) : session.connect(code))
   sync()
 }
 function create() {
   if (!Number.isSafeInteger(baseScore.value) || baseScore.value <= 0) { message.value = '底分必须为正整数'; return }
-  return run(async token => { const room = await api.createRoom({ baseScore: baseScore.value }); await connect(room.code, token) })
+  return run(async token => { const room = await api.createRoom({ baseScore: baseScore.value }); await connect(room.code, token, room) })
 }
 function join() {
   roomCode.value = roomCode.value.trim().toUpperCase()
   if (!/^[A-Z2-9]{8}$/.test(roomCode.value)) { message.value = explain({ code: 'INVALID_ROOM_CODE' }); return }
-  return run(async token => { await api.joinRoom({ roomCode: roomCode.value }); await connect(roomCode.value, token) })
+  return run(async token => { const room = await api.joinRoom({ roomCode: roomCode.value }); await connect(roomCode.value, token, room) })
+}
+function resumeOrJoin() {
+  return run(async token => {
+    try { await connect(roomCode.value, token) }
+    catch (error) {
+      if ((error?.code || error?.errCode) !== 'NOT_IN_ROOM') throw error
+      const room = await api.joinRoom({ roomCode: roomCode.value })
+      await connect(roomCode.value, token, room)
+    }
+  })
 }
 function ready() {
   if (!ownSeat.value || syncStatus.value !== 'connected') return
   return run(async token => {
-    await api.setReady({ roomCode: roomCode.value, ready: !ownSeat.value.ready })
-    await connect(roomCode.value, token)
+    const room = await api.setReady({ roomCode: roomCode.value, ready: !ownSeat.value.ready })
+    await connect(roomCode.value, token, room)
   })
+}
+function addBot() {
+  if (view.value?.status !== 'lobby' || view.value.hostUid !== uid.value) return
+  return run(async token => { const room = await api.addBot({ roomCode: roomCode.value }); await connect(roomCode.value, token, room) })
+}
+function removeBot(botUid) {
+  if (view.value?.status !== 'lobby' || view.value.hostUid !== uid.value) return
+  return run(async token => { const room = await api.removeBot({ roomCode: roomCode.value, botUid }); await connect(roomCode.value, token, room) })
 }
 function start() {
   if (!canStart.value) return
-  return run(async token => { await api.startRoom({ roomCode: roomCode.value }); await connect(roomCode.value, token) })
+  return run(async token => {
+    stayInRoom = false
+    const room = await api.startRoom({ roomCode: roomCode.value })
+    await connect(roomCode.value, token, room)
+  })
+}
+function rematch() {
+  if (view.value?.status !== 'finished' || view.value.hostUid !== uid.value) return
+  return run(async token => {
+    stayInRoom = false
+    const room = await api.rematch({ roomCode: roomCode.value })
+    await connect(roomCode.value, token, room)
+  })
+}
+function leave() {
+  if (!roomCode.value || !view.value) return
+  return run(async () => {
+    await api.leaveRoom({ roomCode: roomCode.value })
+    session?.stop()
+    try { uni.removeStorageSync('mahjong-current-room') } catch {}
+    lastViewKey = ''
+    view.value = null
+    roomCode.value = ''
+    syncStatus.value = 'stopped'
+  })
 }
 function stop() { active = false; generation++; busy.value = false; clearInterval(timer); timer = null; session?.stop() }
-onLoad(options => { roomCode.value = String(options.roomCode || ''); stayInRoom = options.stayInRoom === '1' })
+onLoad(options => { roomCode.value = String(options.roomCode || ''); stayInRoom = options.stayInRoom === '1'; entryMode.value = String(options.mode || '') })
 onShow(async () => {
   active = true; moving = false
   clearInterval(timer)
   // The session is framework-independent: copy its confirmed state into Vue refs.
   timer = setInterval(sync, 250)
-  if (roomCode.value) await join()
+  if (roomCode.value) await resumeOrJoin()
 })
 onHide(stop)
 onUnload(stop)
 </script>
 
 <style scoped>
-.lobby { min-height: 100vh; box-sizing: border-box; padding: 36rpx 28rpx calc(40rpx + env(safe-area-inset-bottom)); color: #F5EBD5; background: #124B39; font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; }
-.heading { display: block; font-size: 42rpx; font-weight: 800; }.hint { display: block; margin: 16rpx 0 28rpx; color: #C9DEC9; line-height: 1.6; }.room-code { display: block; margin-top: 32rpx; font-size: 38rpx; font-weight: 800; color: #E7B86B; letter-spacing: 3rpx; }
-.entry { margin: 30rpx 0; }.entry label { display: block; margin: 24rpx 0; }.entry input { margin-top: 12rpx; padding: 20rpx; background: #F5EBD5; color: #124B39; border-radius: 8rpx; }.seats { display: grid; grid-template-columns: 1fr 1fr; gap: 16rpx; margin: 30rpx 0; }.seat { display: flex; flex-direction: column; gap: 12rpx; padding: 22rpx; border: 2rpx solid #8FB998; overflow-wrap: anywhere; }.seat-title { color: #E7B86B; font-weight: 800; }
-button { margin: 18rpx 0; color: #124B39; background: #F5EBD5; }button[disabled] { color: #C9DEC9; background: #287A55; }button:focus-visible, input:focus-visible { outline: 3px solid #E7B86B; outline-offset: 3px; }.message { display: block; margin-top: 20rpx; color: #FFE0A5; }
+.lobby { box-sizing: border-box; min-height: 100vh; padding: 42rpx 28rpx calc(56rpx + env(safe-area-inset-bottom)); color: var(--mahjong-ink); background: linear-gradient(180deg, #F5F8EF 0, var(--mahjong-mist) 460rpx); font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+.heading { display: block; color: var(--mahjong-felt); font-size: 48rpx; font-weight: 800; letter-spacing: 1rpx; }
+.hint { display: block; margin: 12rpx 0 28rpx; color: var(--mahjong-muted); font-size: 27rpx; line-height: 1.55; }
+.entry { display: flex; flex-direction: column; gap: 22rpx; margin: 28rpx 0; }
+.entry-block { padding: 30rpx; border: 1rpx solid var(--mahjong-line); border-radius: 26rpx; background: var(--mahjong-surface); box-shadow: var(--mahjong-shadow); }
+.create-block { border-color: #ABC9B2; background: linear-gradient(155deg, #FFFFFF, #F3F8EF); }
+.entry-block.highlighted { border-color: var(--mahjong-felt); box-shadow: 0 12rpx 28rpx rgba(25, 93, 67, .14); }
+.ticket-row { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
+.copy-code { flex: none; min-height: 68rpx; padding: 0 20rpx; border: 1rpx solid rgba(246, 215, 147, .55); border-radius: 999rpx; color: #F6D793; background: rgba(255, 255, 255, .12); font-size: 24rpx; font-weight: 700; }
+.leave-room { color: var(--mahjong-danger); border-color: #E3C2BC; background: #FFF8F6; }
+.block-head { display: flex; align-items: flex-start; gap: 18rpx; }
+.block-number { display: flex; flex: none; align-items: center; justify-content: center; width: 64rpx; height: 64rpx; border-radius: 18rpx; color: #EECF8A; background: var(--mahjong-felt); font-size: 25rpx; font-weight: 900; }
+.block-title, .block-hint { display: block; }
+.block-title { color: var(--mahjong-felt); font-size: 31rpx; font-weight: 800; }
+.block-hint { margin-top: 6rpx; color: var(--mahjong-muted); font-size: 25rpx; line-height: 1.5; }
+.entry label { display: block; margin: 28rpx 0 18rpx; color: var(--mahjong-ink); font-size: 26rpx; font-weight: 700; }
+.entry input { box-sizing: border-box; height: 96rpx; margin-top: 12rpx; padding: 18rpx 22rpx; border: 1rpx solid #C9D9CC; border-radius: 16rpx; background: #F8FAF6; color: var(--mahjong-felt); font-size: 30rpx; }
+.entry button { width: 100%; min-height: 96rpx; margin: 0; font-size: 29rpx; font-weight: 800; }
+.room-ticket { position: relative; overflow: hidden; padding: 34rpx; border: 1rpx solid #37745A; border-radius: 28rpx; color: #fff; background: linear-gradient(135deg, #144D39, #21684D 72%, #397F58); box-shadow: 0 18rpx 36rpx rgba(20, 75, 49, .18); }
+.ticket-label, .ticket-rule, .room-code { display: block; position: relative; z-index: 1; }
+.ticket-label { color: #DDEBDD; font-size: 25rpx; }
+.room-code { margin: 14rpx 0; color: #F6D793; font-size: 54rpx; font-weight: 900; letter-spacing: 5rpx; font-variant-numeric: tabular-nums; }
+.ticket-rule { color: #E8F1E5; font-size: 25rpx; }
+.seats { display: grid; grid-template-columns: 1fr 1fr; gap: 16rpx; margin: 28rpx 0; }
+.seat { display: flex; flex-direction: column; align-items: flex-start; gap: 10rpx; min-height: 166rpx; padding: 24rpx; border: 1rpx dashed #B4C7B5; border-radius: 22rpx; background: rgba(255, 252, 245, .82); overflow-wrap: anywhere; }
+.seat.occupied { border-style: solid; border-color: #A9C9AF; background: #E9F2E7; box-shadow: 0 8rpx 20rpx rgba(30, 82, 54, .06); }
+.seat-title { display: inline-block; padding: 5rpx 13rpx; border-radius: 999rpx; color: var(--mahjong-felt); background: #DFEBDD; font-size: 24rpx; font-weight: 800; }
+.seat-name { color: var(--mahjong-ink); font-size: 30rpx; font-weight: 800; line-height: 1.25; }
+.seat-person { display: flex; align-items: center; gap: 12rpx; max-width: 100%; }
+.seat-avatar-fallback { display: flex; flex: none; align-items: center; justify-content: center; width: 66rpx; height: 66rpx; border-radius: 50%; color: #fff; background: var(--mahjong-felt); font-size: 28rpx; font-weight: 800; }
+.seat-state { color: var(--mahjong-muted); font-size: 25rpx; line-height: 1.4; }
+.bot-remove { width: 100%; min-height: 96rpx; margin: 8rpx 0 0; font-size: 25rpx; }
+.room-actions { display: flex; flex-direction: column; gap: 14rpx; margin: 26rpx 0 18rpx; }
+.room-actions button { width: 100%; min-height: 96rpx; margin: 0; font-size: 29rpx; font-weight: 800; }
+button:focus-visible, input:focus-visible { outline: 3px solid #E7B86B; outline-offset: 3px; }
+.sync-status { display: block; width: fit-content; max-width: 100%; margin-top: 22rpx; padding: 9rpx 16rpx; border-radius: 999rpx; color: var(--mahjong-muted); background: #E3EAE0; font-size: 25rpx; line-height: 1.5; overflow-wrap: anywhere; }
+.sync-status.connected { color: #15563D; background: #DCECDD; }
+.sync-status.disconnected { width: auto; border-radius: 16rpx; color: #9A3931; background: #FBEAE5; }
+.message { display: block; margin-top: 20rpx; color: var(--mahjong-danger); font-size: 26rpx; line-height: 1.5; }
+@media (max-width: 360px) { .room-code { font-size: 46rpx; letter-spacing: 3rpx; } }
 </style>

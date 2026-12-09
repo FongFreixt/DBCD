@@ -1,8 +1,178 @@
 <template>
-  <view class="page"><text class="heading">我的</text></view>
+  <view class="page">
+    <view class="page-intro"><text class="heading">我的</text><text class="hint intro-hint">账号和牌桌辅助</text></view>
+    <view class="card account-card">
+      <view class="card-heading"><view class="avatar-mark"><cloud-image v-if="avatarUrl" :src="avatarUrl" width="76rpx" height="76rpx" /><text v-else>{{ authenticated ? (userInfo.nickname || '牌').slice(0, 1) : '牌' }}</text><view v-if="!avatarUrl" class="avatar-leaf"></view></view><view class="account-copy"><text class="name">{{ authenticated ? (userInfo.nickname || '已登录用户') : '欢迎回来' }}</text><text class="account-subtitle">{{ authenticated ? '牌桌昵称' : '登录后开始记录牌局' }}</text></view><view v-if="authenticated" class="status-tag">已登录</view></view>
+      <template v-if="authenticated">
+        <text class="hint">用户名：{{ userInfo.username || '旧账号' }}</text>
+        <view class="nickname-editor">
+          <input v-model="nicknameInput" class="field" maxlength="20" :disabled="savingNickname" placeholder="修改牌桌昵称（2–20 个字符）" />
+          <button size="mini" :loading="savingNickname" :disabled="savingNickname || nicknameInput.trim().length < 2" @click="saveNickname">保存昵称</button>
+        </view>
+        <text v-if="nicknameMessage" class="hint" role="status">{{ nicknameMessage }}</text>
+        <button size="mini" :loading="uploadingAvatar" :disabled="uploadingAvatar" @click="chooseAvatar">{{ avatarUrl ? '更换头像' : '上传头像' }}</button>
+        <text v-if="avatarMessage" class="hint" role="status">{{ avatarMessage }}</text>
+        <button size="mini" :disabled="loggingOut" :loading="loggingOut" @click="logout">退出登录</button>
+      </template>
+      <template v-else>
+        <text class="hint">登录后可创建牌局并查看个人统计。</text>
+        <button type="primary" @click="login">账号密码登录</button>
+      </template>
+    </view>
+    <view class="card ai-card">
+      <view class="ai-heading"><view class="ai-mark"><text>AI</text><view class="ai-spark"></view></view><view><text class="name">AI 舍牌建议</text><text class="card-caption">对局中按需请求</text></view></view>
+      <text class="hint">API Key 仅在本次 App 运行期间保留，关闭后需重新输入。</text>
+      <text class="field-label">服务商</text>
+      <picker :range="AI_PROVIDERS" range-key="name" :value="providerIndex" @change="changeProvider"><view class="field picker-field">{{ AI_PROVIDERS[providerIndex].name }}　⌄</view></picker>
+      <text class="field-label">模型名称</text><input v-model="aiModel" class="field" placeholder="输入模型名称" />
+      <template v-if="AI_PROVIDERS[providerIndex].id === 'custom'"><text class="field-label">接口地址</text><input v-model="aiEndpoint" class="field" placeholder="https://.../chat/completions" /></template>
+      <text class="field-label">API Key</text><input v-model="aiKeyInput" class="field" type="password" placeholder="仅本次运行使用" />
+      <button type="primary" @click="saveAi">保存 AI 设置</button>
+      <button v-if="aiKeyPresent" @click="removeAiKey">清除本次密钥</button>
+      <text v-if="aiMessage" class="ai-message" role="status">{{ aiMessage }}</text>
+    </view>
+    <FloatingPillNav active="pages/profile/index" />
+  </view>
 </template>
 
+<script setup>
+import { computed, ref } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
+import { UNI_ID_LOGIN_PATH } from '../../features/auth/require-auth.js'
+import { AI_PROVIDERS, aiKeyPresent, clearAiKey, getAiConfig, saveAiConfig, setAiKey } from '../../features/settings/ai-provider.js'
+import { getAuthSession, clearAuthSession } from '../../features/auth/session.js'
+  import { getInviteSession } from '../../features/auth/invite-session.js'
+import FloatingPillNav from '../../components/FloatingPillNav.vue'
+import CloudImage from '../../uni_modules/uni-id-pages/components/cloud-image/cloud-image.vue'
+import { store, mutations } from '../../uni_modules/uni-id-pages/common/store.js'
+
+const authenticated = ref(false)
+const sessionUser = ref({})
+const loggingOut = ref(false)
+const uploadingAvatar = ref(false), avatarMessage = ref('')
+const nicknameInput = ref(''), savingNickname = ref(false), nicknameMessage = ref('')
+const userInfo = computed(() => {
+  if (!authenticated.value) return {}
+  return store.userInfo._id === sessionUser.value._id ? store.userInfo : sessionUser.value
+})
+const avatarUrl = computed(() => userInfo.value.avatar_file?.url || '')
+async function saveNickname() {
+  const name = nicknameInput.value.trim().replace(/\s+/g, ' ')
+  if (name.length < 2 || name.length > 20) { nicknameMessage.value = '名称需为 2–20 个字符'; return }
+  const account = getAuthSession()
+  if (!account.authenticated || !account.uid || savingNickname.value) return
+  savingNickname.value = true; nicknameMessage.value = ''
+  try {
+    const response = await uniCloud.importObject('mahjong-auth').completeProfile({ nickname: name })
+    if (response?.errCode !== 0 || response.userInfo?._id !== account.uid) {
+      throw new Error(response?.errMsg || '保存昵称失败')
+    }
+    const updatedUser = { ...account.userInfo, _id: account.uid, nickname: response.userInfo.nickname }
+    mutations.setUserInfo(updatedUser, { cover: true })
+    sessionUser.value = updatedUser
+    nicknameMessage.value = '昵称已更新，进入房间后会自动同步'
+  } catch (error) { nicknameMessage.value = error?.message || '保存昵称失败，请稍后重试' }
+  finally { savingNickname.value = false }
+}
+function chooseAvatar() {
+  if (!authenticated.value || uploadingAvatar.value) return
+  uni.chooseImage({ count: 1, sizeType: ['compressed'], sourceType: ['album', 'camera'],
+    success: result => uploadAvatar(result),
+  })
+}
+async function uploadAvatar(selection) {
+  const account = getAuthSession()
+  const path = selection?.tempFilePaths?.[0]
+  const file = selection?.tempFiles?.[0]
+  if (!account.authenticated || !account.uid || !path) return
+  if (Number(file?.size) > 3 * 1024 * 1024) { avatarMessage.value = '请选择小于 3 MB 的图片'; return }
+  const previousFileId = avatarUrl.value
+  const extname = /\.(jpe?g|png|webp)(?:\?|$)/i.exec(file?.name || path)?.[1]?.toLowerCase() || 'jpg'
+  const cloudPath = `mahjong-avatars/${account.uid}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extname}`
+  uploadingAvatar.value = true; avatarMessage.value = '正在上传头像'
+  try {
+    const uploaded = await uniCloud.uploadFile({ filePath: path, cloudPath, fileType: 'image' })
+    if (!uploaded?.fileID) throw new Error('云存储未返回文件 ID')
+    const response = await uniCloud.importObject('mahjong-auth').updateAvatar({
+      avatarFile: { url: uploaded.fileID, name: cloudPath, extname },
+    })
+    if (response?.errCode) throw new Error(response.errMsg || '保存头像失败')
+    const updatedUser = { ...account.userInfo, _id: account.uid, avatar_file: response.avatarFile }
+    mutations.setUserInfo(updatedUser, { cover: true })
+    sessionUser.value = updatedUser
+    if (previousFileId && previousFileId !== uploaded.fileID && typeof uniCloud.deleteFile === 'function') {
+      uniCloud.deleteFile({ fileList: [previousFileId] }).catch(() => {})
+    }
+    avatarMessage.value = '头像已保存，房间内会同步显示'
+  } catch (error) { avatarMessage.value = error?.message || '上传失败，请稍后重试' }
+  finally { uploadingAvatar.value = false }
+}
+const providerIndex = ref(0), aiModel = ref(''), aiEndpoint = ref(''), aiKeyInput = ref(''), aiMessage = ref('')
+function loadAi() {
+  const config = getAiConfig()
+  providerIndex.value = Math.max(0, AI_PROVIDERS.findIndex(item => item.id === config.provider))
+  aiModel.value = config.model
+  aiEndpoint.value = config.endpoint
+}
+function changeProvider(event) {
+  providerIndex.value = Number(event.detail.value)
+  aiModel.value = AI_PROVIDERS[providerIndex.value].model
+  aiEndpoint.value = AI_PROVIDERS[providerIndex.value].endpoint
+}
+function saveAi() {
+  try {
+    saveAiConfig({ provider: AI_PROVIDERS[providerIndex.value].id, model: aiModel.value, endpoint: aiEndpoint.value })
+    if (aiKeyInput.value.trim()) { setAiKey(aiKeyInput.value); aiKeyInput.value = '' }
+    aiMessage.value = aiKeyPresent.value ? '已就绪，可在对局中请求建议' : '设置已保存，请输入 API Key'
+  } catch (error) { aiMessage.value = error.message }
+}
+function removeAiKey() { clearAiKey(); aiKeyInput.value = ''; aiMessage.value = '本次密钥已清除' }
+function refresh() {
+  const session = getAuthSession()
+  authenticated.value = session.authenticated
+  sessionUser.value = { ...session.userInfo, _id: session.uid }
+  nicknameInput.value = session.userInfo?.nickname || ''
+}
+function login() { uni.navigateTo({ url: `${UNI_ID_LOGIN_PATH}?uniIdRedirectUrl=${encodeURIComponent('/pages/profile/index')}` }) }
+function logout() {
+  uni.showModal({ title: '退出登录', content: '确认退出当前账号？', success: async result => {
+    if (!result.confirm) return
+    loggingOut.value = true
+    try {
+      clearAiKey()
+      if (getInviteSession().hasCredential()) await getInviteSession().logout()
+      else await mutations.logout()
+    }
+    finally {
+      clearAuthSession({ emit: (...args) => uni.$emit(...args) })
+      refresh()
+      loggingOut.value = false
+    }
+  } })
+}
+onShow(() => { uni.hideTabBar({ animation: false }); refresh(); loadAi() })
+</script>
+
 <style scoped>
-.page { padding: 48rpx 32rpx; }
-.heading { font-size: 40rpx; font-weight: 600; }
+.page { padding: 42rpx 28rpx 160rpx; }
+.page-intro { margin: 6rpx 0 26rpx; }
+.heading { display: block; color: var(--mahjong-text); font-size: 48rpx; font-weight: 800; }
+.intro-hint { margin: 8rpx 0 0; }
+.card { display: flex; flex-direction: column; gap: 18rpx; margin: 18rpx 0; padding: 26rpx; background: var(--mahjong-surface); border: 1rpx solid var(--mahjong-line); border-radius: 24rpx; box-shadow: var(--mahjong-shadow); }
+.card-heading, .ai-heading { display: flex; align-items: center; gap: 16rpx; }
+.avatar-mark, .ai-mark { position: relative; display: flex; align-items: center; justify-content: center; flex: none; width: 76rpx; height: 76rpx; overflow: hidden; color: #fff; background: var(--mahjong-felt); border: 1rpx solid rgba(255,255,255,.22); border-radius: 24rpx; font-size: 32rpx; font-weight: 800; box-shadow: inset 0 0 0 5rpx rgba(255,255,255,.08); }
+.avatar-leaf, .ai-spark { position: absolute; top: 8rpx; right: 8rpx; width: 19rpx; height: 9rpx; background: var(--mahjong-bamboo); border-radius: 100% 0 100% 0; transform: rotate(-25deg); }
+.account-copy { flex: 1; }
+.account-subtitle { display: block; margin-top: 5rpx; color: var(--mahjong-muted); font-size: 21rpx; }
+.name { display: block; color: var(--mahjong-ink); font-size: 30rpx; font-weight: 800; }
+.status-tag { padding: 8rpx 14rpx; color: var(--mahjong-primary-dark); background: var(--mahjong-soft); border-radius: 30rpx; font-size: 20rpx; }
+.hint { color: var(--mahjong-muted); font-size: 24rpx; line-height: 1.6; }
+.card button { width: 100%; margin-top: 2rpx; }
+.ai-card { background: linear-gradient(145deg,var(--mahjong-ivory),#F0F5ED); }
+.ai-heading { margin-bottom: 2rpx; }
+.ai-mark { width: 62rpx; height: 62rpx; color: #fff; background: var(--mahjong-felt); border-radius: 18rpx; font-size: 21rpx; letter-spacing: 1rpx; }
+.ai-spark { top: 7rpx; right: 7rpx; width: 14rpx; height: 7rpx; }
+.card-caption { display: block; margin-top: 5rpx; color: var(--mahjong-muted); font-size: 21rpx; }
+.field-label { color: var(--mahjong-ink); font-size: 22rpx; font-weight: 700; }.field { box-sizing: border-box; width: 100%; min-height: 76rpx; padding: 18rpx; border: 1rpx solid var(--mahjong-line); border-radius: 12rpx; background: #fff; font-size: 24rpx; }.picker-field { color: var(--mahjong-felt); }.ai-message { color: var(--mahjong-felt); font-size: 22rpx; }
+.nickname-editor { display: flex; flex-direction: column; gap: 12rpx; }
 </style>

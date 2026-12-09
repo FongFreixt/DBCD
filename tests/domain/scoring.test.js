@@ -1,99 +1,140 @@
 import { describe, expect, it } from 'vitest'
-import { calculateSettlement, applyAdjustments, assertBalanced } from '../../src/domain/mahjong/scoring.js'
+import { assertBalanced, calculateSettlement } from '../../src/domain/mahjong/scoring.js'
+import { calculateMaxReadyFan } from '../../src/domain/mahjong/hand-scoring.js'
 
-describe('bloody-battle scoring', () => {
-  const players = ['a', 'b', 'c', 'd']
-  const settle = (events = [], options = {}) => calculateSettlement({
-    players, events, baseScore: 1, maxFan: 4, ...options,
+const players = ['a', 'b', 'c', 'd']
+const scores = events => calculateSettlement({ players, events, baseScore: '6' })
+const line = (result, playerId) => result.lines.find(entry => entry.playerId === playerId)
+
+describe('unlimited-fan bloody-battle settlement', () => {
+  it('charges each active opponent at baseScore × 2^(fan-1)', () => {
+    const result = scores([{ type: 'self_draw', winnerId: 'a', totalFan: 8, activePlayerIds: players }])
+    expect(line(result, 'a').autoScore).toBe('2304')
+    expect(line(result, 'b').autoScore).toBe('-768')
+    expect(line(result, 'a').scoreRecords).toEqual(players.slice(1).map(playerId =>
+      ({ type: 'credit', category: 'win', playerId, amount: '768' })))
+    expect(line(result, 'b').scoreRecords).toEqual([{ type: 'debit', category: 'win', playerId: 'a', amount: '768' }])
+    expect(assertBalanced(result.lines)).toBe(true)
   })
-  const line = (lines, playerId) => lines.find((entry) => entry.playerId === playerId)
 
-  it('charges each active opponent for a self draw and records the win', () => {
-    const lines = settle([{ type: 'self_draw', winnerId: 'a', fan: 2, activePlayerIds: players }])
-
-    expect(lines).toEqual([
-      { playerId: 'a', autoScore: 12, adjustment: 0, finalScore: 12, wins: 1, selfDraws: 1, discards: 0 },
-      { playerId: 'b', autoScore: -4, adjustment: 0, finalScore: -4, wins: 0, selfDraws: 0, discards: 0 },
-      { playerId: 'c', autoScore: -4, adjustment: 0, finalScore: -4, wins: 0, selfDraws: 0, discards: 0 },
-      { playerId: 'd', autoScore: -4, adjustment: 0, finalScore: -4, wins: 0, selfDraws: 0, discards: 0 },
+  it('reconciles every gain and deduction record with the final score', () => {
+    const result = scores([
+      { type: 'kong', kongId: 'k1', kind: 'point', actorId: 'a', fromPlayerId: 'b', activePlayerIds: players },
+      { type: 'discard_win', winnerId: 'c', loserId: 'd', totalFan: 2 },
     ])
-    expect(assertBalanced(lines)).toBe(true)
+    for (const entry of result.lines) {
+      const total = entry.scoreRecords.reduce((sum, record) =>
+        sum + (record.type === 'credit' ? 1n : -1n) * BigInt(record.amount), 0n)
+      expect(total.toString()).toBe(entry.finalScore)
+    }
+    expect(line(result, 'a').scoreRecords[0].category).toBe('kong')
   })
 
-  it('charges only remaining active opponents and caps fan', () => {
-    const lines = settle([{ type: 'self_draw', winnerId: 'b', fan: 8, activePlayerIds: ['b', 'c'] }])
-
-    expect(line(lines, 'b').autoScore).toBe(16)
-    expect(line(lines, 'c').autoScore).toBe(-16)
-    expect(line(lines, 'a').autoScore).toBe(0)
-    expect(line(lines, 'd').autoScore).toBe(0)
+  it('does not cap large fan or lose integer precision', () => {
+    const result = scores([{ type: 'self_draw', winnerId: 'a', totalFan: 80, activePlayerIds: players }])
+    expect(line(result, 'a').autoScore).toBe((3n * 6n * (2n ** 79n)).toString())
   })
 
-  it('charges the discarder and counts a discard win', () => {
-    const lines = settle([{ type: 'discard_win', winnerId: 'a', loserId: 'c', fan: 1 }], { baseScore: 3 })
-
-    expect(line(lines, 'a')).toMatchObject({ autoScore: 6, wins: 1, selfDraws: 0 })
-    expect(line(lines, 'c')).toMatchObject({ autoScore: -6, discards: 1 })
-    expect(assertBalanced(lines)).toBe(true)
-  })
-
-  it('allows distinct winners in one round', () => {
-    const lines = settle([
-      { type: 'discard_win', winnerId: 'a', loserId: 'd', fan: 0 },
-      { type: 'discard_win', winnerId: 'b', loserId: 'd', fan: 0 },
+  it('charges only active players who have not already won', () => {
+    const result = scores([
+      { type: 'discard_win', winnerId: 'd', loserId: 'b', totalFan: 1 },
+      { type: 'self_draw', winnerId: 'a', totalFan: 2, activePlayerIds: ['a', 'b', 'c'] },
     ])
-
-    expect(line(lines, 'd')).toMatchObject({ autoScore: -2, discards: 2 })
-    expect(line(lines, 'a').wins).toBe(1)
-    expect(line(lines, 'b').wins).toBe(1)
+    expect(result.lines.map(entry => entry.autoScore)).toEqual(['24', '-18', '-12', '6'])
+    expect(assertBalanced(result.lines)).toBe(true)
   })
 
-  it('applies explicit signed kong transfers', () => {
-    const lines = settle([{ type: 'kong', transfers: [
-      { playerId: 'a', amount: 3 },
-      { playerId: 'b', amount: -1 },
-      { playerId: 'c', amount: -1 },
-      { playerId: 'd', amount: -1 },
-    ] }])
-
-    expect(lines.map((entry) => entry.autoScore)).toEqual([3, -1, -1, -1])
-    expect(assertBalanced(lines)).toBe(true)
+  it('charges one discarder separately for each winner on a multi-win', () => {
+    const result = scores([
+      { type: 'discard_win', winnerId: 'a', loserId: 'd', totalFan: 1 },
+      { type: 'discard_win', winnerId: 'b', loserId: 'd', totalFan: 2 },
+    ])
+    expect(result.lines.map(entry => entry.autoScore)).toEqual(['6', '12', '0', '-18'])
   })
 
-  it('applies adjustments immutably and rejects an unbalanced final score', () => {
-    const original = settle()
-    const adjusted = applyAdjustments(original, { a: 2, b: -2 })
-
-    expect(original.map((entry) => entry.adjustment)).toEqual([0, 0, 0, 0])
-    expect(adjusted.map((entry) => entry.finalScore)).toEqual([2, -2, 0, 0])
-    expect(assertBalanced(adjusted)).toBe(true)
-    expect(() => assertBalanced(applyAdjustments(original, { a: 1 }))).toThrow('SCORE_NOT_BALANCED')
+  it('derives point, concealed, and added kong payments from kong facts', () => {
+    const result = scores([
+      { type: 'kong', kongId: 'point', kind: 'point', actorId: 'a', fromPlayerId: 'b', activePlayerIds: players },
+      { type: 'kong', kongId: 'dark', kind: 'concealed', actorId: 'c', activePlayerIds: players },
+      { type: 'kong', kongId: 'added', kind: 'added', actorId: 'd', activePlayerIds: players },
+    ])
+    expect(result.lines.map(entry => entry.autoScore)).toEqual(['-6', '-18', '12', '12'])
   })
 
-  it.each([
-    [{ type: 'self_draw', winnerId: 'missing', fan: 0, activePlayerIds: players }, 'UNKNOWN_PLAYER'],
-    [{ type: 'discard_win', winnerId: 'a', loserId: 'missing', fan: 0 }, 'UNKNOWN_PLAYER'],
-    [{ type: 'self_draw', winnerId: 'a', fan: 0, activePlayerIds: ['a', 'missing'] }, 'UNKNOWN_PLAYER'],
-    [{ type: 'self_draw', winnerId: 'a', fan: -1, activePlayerIds: players }, 'INVALID_FAN'],
-  ])('rejects invalid scoring event %#', (event, code) => {
-    expect(() => settle([event])).toThrow(code)
+  it('redirects an existing kong payment to the winner on kong-discard without duplicating it', () => {
+    const result = scores([
+      { type: 'kong', kongId: 'k1', kind: 'point', actorId: 'a', fromPlayerId: 'b', activePlayerIds: players },
+      { type: 'kong_discard', kongId: 'k1', winnerId: 'c', totalFan: 1 },
+    ])
+    expect(result.lines.map(entry => entry.autoScore)).toEqual(['-6', '-6', '12', '0'])
   })
 
-  it('rejects the same player winning twice', () => {
-    expect(() => settle([
-      { type: 'self_draw', winnerId: 'a', fan: 0, activePlayerIds: players },
-      { type: 'discard_win', winnerId: 'a', loserId: 'b', fan: 0 },
-    ])).toThrow('DUPLICATE_WINNER')
+  it('redirects a full kong payout symmetrically and order-independently on a multi-win kong discard', () => {
+    const forward = scores([
+      { type: 'kong', kongId: 'k1', kind: 'concealed', actorId: 'a', activePlayerIds: players },
+      { type: 'kong_discard', kongId: 'k1', winnerId: 'b', totalFan: 1 },
+      { type: 'kong_discard', kongId: 'k1', winnerId: 'c', totalFan: 1 },
+    ])
+    const reversed = scores([
+      { type: 'kong', kongId: 'k1', kind: 'concealed', actorId: 'a', activePlayerIds: players },
+      { type: 'kong_discard', kongId: 'k1', winnerId: 'c', totalFan: 1 },
+      { type: 'kong_discard', kongId: 'k1', winnerId: 'b', totalFan: 1 },
+    ])
+    expect(forward.lines.map(entry => entry.autoScore)).toEqual(['-30', '18', '18', '-6'])
+    expect(reversed.lines.map(entry => entry.autoScore)).toEqual(['-30', '18', '18', '-6'])
+    for (const entry of forward.lines) expect(entry.scoreRecords.reduce((sum, record) =>
+      sum + (record.type === 'credit' ? 1n : -1n) * BigInt(record.amount), 0n).toString()).toBe(entry.finalScore)
+    expect(assertBalanced(forward.lines)).toBe(true)
   })
 
-  it('rejects unbalanced kong transfers', () => {
-    expect(() => settle([{ type: 'kong', transfers: [{ playerId: 'a', amount: 1 }] }]))
-      .toThrow('SCORE_NOT_BALANCED')
+  it('detects a flower pig who still holds their declared missing suit even with only two suits in hand', () => {
+    const readyHand = ['1w', '2w', '3w', '4w', '5w', '6w', '7w', '8w', '9w', '1t', '2t', '3t', '5t']
+    const twoSuitFlowerPig = ['1s', '2w', '4w', '6w', '8w', '2w', '4w', '6w', '8w', '1w', '3w', '5w', '7w']
+    const result = scores([{
+      type: 'wall_draw',
+      players: [
+        { playerId: 'a', hand: readyHand, melds: [], missingSuit: 's' },
+        { playerId: 'b', hand: readyHand, melds: [], missingSuit: 's' },
+        { playerId: 'c', hand: twoSuitFlowerPig, melds: [], missingSuit: 's' },
+        { playerId: 'd', hand: readyHand, melds: [], missingSuit: 's' },
+      ],
+    }])
+    expect(line(result, 'c').autoScore).toBe('-36')
+    expect(assertBalanced(result.lines)).toBe(true)
   })
 
-  it('rejects unknown players and non-integer adjustments', () => {
-    const lines = settle()
-    expect(() => applyAdjustments(lines, { missing: 1 })).toThrow('UNKNOWN_PLAYER')
-    expect(() => applyAdjustments(lines, { a: 0.5 })).toThrow('INVALID_AMOUNT')
+  it('charges rob-kong only to the kong actor for the win score', () => {
+    const result = scores([{ type: 'rob_kong', winnerId: 'd', kongActorId: 'a', totalFan: 2 }])
+    expect(result.lines.map(entry => entry.autoScore)).toEqual(['-12', '0', '0', '12'])
+  })
+
+  it('settles flower-pig and no-ready obligations independently using each ready player maximum', () => {
+    const readyHand = ['1w', '2w', '3w', '4w', '5w', '6w', '7w', '8w', '9w', '1t', '2t', '3t', '5t']
+    const maximumFan = calculateMaxReadyFan({ hand: readyHand, melds: [], missingSuit: 's' }).totalFan
+    expect(maximumFan).toBe(1)
+    const result = scores([{
+      type: 'wall_draw',
+      players: [
+        { playerId: 'a', hand: readyHand, melds: [], missingSuit: 's' },
+        { playerId: 'b', hand: readyHand, melds: [], missingSuit: 's' },
+        { playerId: 'c', hand: ['1w', '4w', '7w', '2t', '5t', '8t', '3s', '6s', '9s', '1w', '2t', '3s', '5s'], melds: [], missingSuit: 'w' },
+        { playerId: 'd', hand: ['1w', '2w', '4w', '6w', '8w', '2t', '3t', '5t', '7t', '9t', '1w', '5t', '7t'], melds: [], missingSuit: 's' },
+      ],
+    }])
+    expect(result.lines.reduce((sum, entry) => sum + BigInt(entry.autoScore), 0n)).toBe(0n)
+    expect(result.lines.map(entry => entry.autoScore)).toEqual(['18', '18', '-24', '-12'])
+  })
+
+  it('rejects client-authored kong transfers, capped fan fields, and unbalanced results', () => {
+    expect(() => scores([{ type: 'kong', transfers: [{ playerId: 'a', amount: 999 }] }])).toThrow('INVALID_KONG_EVENT')
+    expect(() => scores([{ type: 'self_draw', winnerId: 'a', fan: 3, activePlayerIds: players }])).toThrow('INVALID_FAN')
+    expect(() => scores([{ type: 'self_draw', winnerId: 'missing', totalFan: 1, activePlayerIds: ['missing', 'a', 'b', 'c'] }])).toThrow('UNKNOWN_PLAYER')
+  })
+
+  it('uses automatic values as final values and serializes scores as decimal strings', () => {
+    const result = scores([])
+    expect(result.lines.every(entry => typeof entry.autoScore === 'string' && entry.finalScore === entry.autoScore)).toBe(true)
+    expect(result.lines.every(entry => !('adjustment' in entry))).toBe(true)
+    expect(assertBalanced(result.lines)).toBe(true)
   })
 })

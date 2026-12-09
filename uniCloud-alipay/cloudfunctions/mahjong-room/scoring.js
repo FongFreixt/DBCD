@@ -34,7 +34,7 @@ function calculateSettlement({ players, events, baseScore }) {
   if (base <= 0n) throw scoreError('INVALID_SCORING_RULES')
 
   const lines = players.map(playerId => ({ playerId, autoScore: 0n, finalScore: 0n, wins: 0, selfDraws: 0, discards: 0,
-    kongScore: 0n, drawScore: 0n, winDetails: [] }))
+    kongScore: 0n, drawScore: 0n, winDetails: [], scoreRecords: [] }))
   const byId = new Map(lines.map(line => [line.playerId, line]))
   const winners = new Set()
   const kongs = new Map()
@@ -51,6 +51,8 @@ function calculateSettlement({ players, events, baseScore }) {
     if (fromId === toId) throw scoreError('INVALID_TRANSFER')
     from.autoScore -= value
     to.autoScore += value
+    from.scoreRecords.push({ type: 'debit', category, playerId: toId, amount: value.toString() })
+    to.scoreRecords.push({ type: 'credit', category, playerId: fromId, amount: value.toString() })
     if (category === 'kong') {
       from.kongScore -= value
       to.kongScore += value
@@ -119,21 +121,21 @@ function calculateSettlement({ players, events, baseScore }) {
       } else if (event.kind === 'concealed' || event.kind === 'added') {
         for (const id of event.activePlayerIds) if (id !== actor.playerId) payments.push({ fromId: id, toId: actor.playerId, amount: base })
       } else throw scoreError('INVALID_KONG_EVENT')
-      for (const payment of payments) transfer(payment.fromId, payment.toId, payment.amount, 'kong')
-      kongs.set(event.kongId, { actorId: actor.playerId, payments, redirected: false, winners: new Set() })
+      let totalAmount = 0n
+      for (const payment of payments) {
+        transfer(payment.fromId, payment.toId, payment.amount, 'kong')
+        totalAmount += payment.amount
+      }
+      kongs.set(event.kongId, { actorId: actor.playerId, payments, totalAmount, redirected: false, winners: new Set() })
     } else if (event.type === 'kong_discard') {
       const kong = kongs.get(event.kongId)
-      if (!kong || kong.winners.has(event.winnerId)) throw scoreError('INVALID_KONG_EVENT')
+      if (!kong || kong.winners.has(event.winnerId) || winners.has(kong.actorId)) throw scoreError('INVALID_KONG_EVENT')
       const winner = recordWin(event.winnerId)
       addWinDetail(winner, event)
       const actor = player(kong.actorId)
-      for (const payment of kong.payments) {
-        if (!kong.redirected) transfer(payment.toId, payment.fromId, payment.amount, 'kong')
-        if (payment.fromId === winner.playerId) {
-          if (!kong.redirected) continue
-          transfer(kong.actorId, winner.playerId, payment.amount, 'kong')
-        } else transfer(payment.fromId, winner.playerId, payment.amount, 'kong')
-      }
+      // Transfer full kong proceeds directly from the kong actor to each winner
+      // so multi-wins stay symmetric, order-independent, and never double-charge bystanders.
+      transfer(kong.actorId, winner.playerId, kong.totalAmount, 'kong')
       transfer(actor.playerId, winner.playerId, points(event.totalFan))
       actor.discards++
       kong.redirected = true
@@ -148,7 +150,7 @@ function calculateSettlement({ players, events, baseScore }) {
         if (!Array.isArray(state.hand) || !Array.isArray(state.melds) || !['w', 't', 's'].includes(state.missingSuit)) throw scoreError('INVALID_WALL_DRAW')
         const suits = new Set(state.hand.map(tile => tile?.[1]))
         for (const meld of state.melds) for (const tile of meld.tiles ?? []) suits.add(tile?.[1])
-        if (suits.has('w') && suits.has('t') && suits.has('s')) flowerPigs.add(state.playerId)
+        if ((suits.has('w') && suits.has('t') && suits.has('s')) || suits.has(state.missingSuit)) flowerPigs.add(state.playerId)
         const best = calculateMaxReadyFan({ hand: state.hand, melds: state.melds, missingSuit: state.missingSuit,
           options: { heavenlyExcludesAddOns: event.heavenlyExcludesAddOns } })
         if (best) ready.set(state.playerId, best.totalFan)
@@ -181,6 +183,7 @@ function buildScoringEvents(actions, playerIds, game, round) {
   let lastDiscard = null
   let lastKongId = null
   let pendingKongActor = null
+  let pendingKongKind = null
   let kongDiscardCandidate = null
   let kongReplacementDraw = false
 
@@ -189,20 +192,22 @@ function buildScoringEvents(actions, playerIds, game, round) {
       lastDiscard = action
       kongReplacementDraw = false
       kongDiscardCandidate = pendingKongActor === action.player_id ? lastKongId : null
-      if (pendingKongActor !== action.player_id) pendingKongActor = null
+      if (pendingKongActor !== action.player_id) { pendingKongActor = null; pendingKongKind = null }
       continue
     }
     if (action.action_type === 'pung') {
       lastDiscard = null
       kongDiscardCandidate = null
       kongReplacementDraw = false
+      pendingKongActor = null
+      pendingKongKind = null
       continue
     }
     if (action.action_type === 'draw') {
       kongReplacementDraw = pendingKongActor === action.player_id
       lastDiscard = null
       kongDiscardCandidate = null
-      if (!kongReplacementDraw) pendingKongActor = null
+      if (!kongReplacementDraw) { pendingKongActor = null; pendingKongKind = null }
       continue
     }
     const fact = action.score_event
@@ -219,6 +224,7 @@ function buildScoringEvents(actions, playerIds, game, round) {
       events.push(event)
       lastKongId = kongId
       pendingKongActor = action.player_id
+      pendingKongKind = fact.kind
       kongDiscardCandidate = null
       lastDiscard = null
       kongReplacementDraw = false
@@ -244,7 +250,9 @@ function buildScoringEvents(actions, playerIds, game, round) {
     if (winEvent === 'self_draw') {
       if (kongReplacementDraw) winEvent = 'kong_flower'
       else if (action.sequence === 1 && winnerId === round.dealer_player_id) winEvent = 'heavenly'
-      else if (lastDiscard?.sequence === 1 && lastDiscard.player_id === round.dealer_player_id && winnerId !== round.dealer_player_id) winEvent = 'earthly'
+    } else if (winEvent === 'discard_win' && lastDiscard?.sequence === 1 &&
+        lastDiscard.player_id === round.dealer_player_id && winnerId !== round.dealer_player_id) {
+      winEvent = 'earthly'
     }
     const pattern = classifyWinningHand({ hand, melds,
       winContext: { winEvent, heavenlyExcludesAddOns: game.heavenly_excludes_add_ons === true } })
@@ -260,7 +268,12 @@ function buildScoringEvents(actions, playerIds, game, round) {
       }
       events.push({ type: 'kong_discard', kongId: kongDiscardCandidate, winnerId, totalFan: pattern.totalFan, pattern })
     } else if (fact.type === 'rob_kong') {
-      if (!lastKongId || !pendingKongActor || pendingKongActor === winnerId) throw scoreError('INVALID_WIN_SEQUENCE')
+      if (!lastKongId || !pendingKongActor || pendingKongActor === winnerId || pendingKongKind !== 'added') {
+        throw scoreError('INVALID_WIN_SEQUENCE')
+      }
+      // Cancel the robbed added-kong payment so the robbed player does not collect kong income.
+      const robbedKongIndex = events.findIndex(item => item.type === 'kong' && item.kongId === lastKongId)
+      if (robbedKongIndex >= 0) events.splice(robbedKongIndex, 1)
       events.push({ type: 'rob_kong', winnerId, kongActorId: pendingKongActor, totalFan: pattern.totalFan, pattern })
     } else throw scoreError('INVALID_WIN_TYPE')
 

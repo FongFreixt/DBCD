@@ -15,18 +15,20 @@ const remove = (tiles, tile, amount) => {
 }
 const activeIds = game => game.players.filter(player => !player.won).map(player => player.id)
 const log = (game, message) => { game.log.unshift(message); game.log = game.log.slice(0, 30) }
-const publish = (game, type, actorSeat, tile) => {
+const publish = (game, type, actorSeat, tile, details = {}) => {
   game.publicSequence = (game.publicSequence || 0) + 1
   game.publicEvents ||= []
-  game.publicEvents.push({ sequence: game.publicSequence, type, actorSeat, ...(tile ? { tile } : {}) })
+  game.publicEvents.push({ sequence: game.publicSequence, type, actorSeat, ...(tile ? { tile } : {}), ...details })
   game.publicEvents = game.publicEvents.slice(-100)
 }
 // Sanitize saved histories from versions that exposed concealed kong tiles.
 export function publicBotEvents(game) {
-  return (game.publicEvents || []).map(({ sequence, type, actorSeat, tile }) => ({
+  return (game.publicEvents || []).map(({ sequence, type, actorSeat, tile, kind, scoreDelta }) => ({
     sequence, type, actorSeat,
     ...(tile && !(type === 'kong' && game.players[actorSeat]?.melds.some(meld =>
       meld.type === 'concealed_kong' && meld.tiles.includes(tile))) ? { tile } : {}),
+    ...(type === 'kong' && ['point', 'concealed', 'added'].includes(kind) ? { kind } : {}),
+    ...(type === 'kong' && /^(0|[1-9]\d*)$/.test(String(scoreDelta)) ? { scoreDelta } : {}),
   }))
 }
 const nextSeat = (game, from) => {
@@ -55,6 +57,7 @@ function winningPattern(player, tile = null, winEvent = '') {
 
 function score(game) {
   const result = calculateSettlement({ players: game.players.map(player => player.id), events: game.events, baseScore: game.baseScore })
+  game.settlement = result
   game.scores = result.lines.map(line => Number(line.finalScore))
 }
 
@@ -115,17 +118,26 @@ function draw(game) {
 }
 
 function selfKongs(player) {
-  if (player.hand.some(tile => tile.endsWith(player.missingSuit))) return []
-  const concealed = [...new Set(player.hand)].filter(tile => count(player.hand, tile) === 4)
+  const concealed = [...new Set(player.hand)]
+    .filter(tile => !tile.endsWith(player.missingSuit) && count(player.hand, tile) === 4)
     .map(tile => ({ type: 'kong', kind: 'concealed', tile }))
-  const added = player.melds.filter(meld => meld.type === 'pung' && player.hand.includes(meld.tiles[0]))
+  const added = player.melds
+    .filter(meld => meld.type === 'pung' && !meld.tiles[0].endsWith(player.missingSuit) && player.hand.includes(meld.tiles[0]))
     .map(meld => ({ type: 'kong', kind: 'added', tile: meld.tiles[0] }))
   return [...concealed, ...added]
 }
 
+function upgradePungToKong(player, tile) {
+  const meld = player.melds.find(item => item.type === 'pung' && item.tiles[0] === tile)
+  if (!meld) throw new Error('没有可续的碰牌')
+  remove(player.hand, tile, 1)
+  meld.type = 'added_kong'
+  meld.tiles.push(tile)
+}
 function performKong(game, index, tile, kind, from = null) {
   const player = game.players[index]
   const kongId = `kong-${++game.kongSerial}`
+  const payment = (BigInt(game.baseScore) * BigInt(kind === 'point' ? 1 : activeIds(game).length - 1)).toString()
   if (kind === 'point') {
     remove(player.hand, tile, 3)
     player.melds.push({ type: 'point_kong', tiles: [tile, tile, tile, tile] })
@@ -133,11 +145,7 @@ function performKong(game, index, tile, kind, from = null) {
     remove(player.hand, tile, 4)
     player.melds.push({ type: 'concealed_kong', tiles: [tile, tile, tile, tile] })
   } else {
-    remove(player.hand, tile, 1)
-    const meld = player.melds.find(item => item.type === 'pung' && item.tiles[0] === tile)
-    if (!meld) throw new Error('没有可续的碰牌')
-    meld.type = 'added_kong'
-    meld.tiles.push(tile)
+    upgradePungToKong(player, tile)
   }
   game.events.push({ type: 'kong', kongId, kind, actorId: player.id,
     ...(from === null ? {} : { fromPlayerId: game.players[from].id }), activePlayerIds: activeIds(game) })
@@ -146,8 +154,8 @@ function performKong(game, index, tile, kind, from = null) {
   game.phase = 'draw'
   game.pending = null
   game.lastDiscard = null
-  log(game, `${player.name}杠了${tile}`)
-  publish(game, 'kong', index, kind === 'concealed' ? null : tile)
+  log(game, `${player.name}${{ point: '点杠', concealed: '暗杠', added: '续杠' }[kind]}${tile}，杠分 +${payment}`)
+  publish(game, 'kong', index, kind === 'concealed' ? null : tile, { kind, scoreDelta: payment })
   score(game)
 }
 
@@ -155,26 +163,29 @@ function performSelfKong(game, action) {
   const actor = game.current
   if (action.kind !== 'added') { performKong(game, actor, action.tile, action.kind); return }
   let hadWin = false
+  let lastWinner = actor
   for (let offset = 1; offset <= 3; offset++) {
     const index = (actor + offset) % 4
     const player = game.players[index]
     if (player.isBot && !player.won && winningPattern(player, action.tile, 'rob_kong')) {
       recordWin(game, index, actor, action.tile, false, 'rob_kong')
       hadWin = true
+      lastWinner = index
     }
   }
   const human = game.players[0]
   if (actor !== 0 && !human.won && winningPattern(human, action.tile, 'rob_kong')) {
     game.phase = 'claim'
     game.pending = { source: 'added_kong', from: actor, tile: action.tile, canWin: true,
-      canKong: false, canPung: false, hadWin, winEvent: 'rob_kong' }
-  } else if (hadWin) finishRobbedKong(game, actor, action.tile)
+      canKong: false, canPung: false, hadWin, winEvent: 'rob_kong', lastWinner }
+  } else if (hadWin) finishRobbedKong(game, actor, action.tile, lastWinner)
   else performKong(game, actor, action.tile, 'added')
 }
 
-function finishRobbedKong(game, actor, tile) {
+function finishRobbedKong(game, actor, tile, nextAnchor = actor) {
   remove(game.players[actor].hand, tile, 1)
-  afterTurn(game, actor)
+  game.players[actor].lastKongId = null
+  afterTurn(game, nextAnchor)
 }
 
 function performPung(game, index, tile) {
@@ -193,8 +204,7 @@ function botClaim(game, from, tile) {
   for (let offset = 1; offset <= 3; offset++) {
     const index = (from + offset) % 4
     const player = game.players[index]
-    if (!player.isBot || player.won || tile.endsWith(player.missingSuit) ||
-      player.hand.some(value => value.endsWith(player.missingSuit))) continue
+    if (!player.isBot || player.won || tile.endsWith(player.missingSuit)) continue
     if (count(player.hand, tile) === 3 && game.wall.length) {
       performKong(game, index, tile, 'point', from)
       return true
@@ -207,37 +217,39 @@ function botClaim(game, from, tile) {
   return false
 }
 
-function endDiscard(game, from, tile, hadWin) {
+function endDiscard(game, from, tile, hadWin, nextAnchor = from) {
   game.players[from].lastKongId = null
   if (activeIds(game).length <= 1) { finish(game); return }
   if (!hadWin && botClaim(game, from, tile)) return
-  afterTurn(game, from)
+  afterTurn(game, nextAnchor)
 }
 
 function resolveDiscard(game, from, tile) {
   const winEvent = game.players[from].lastKongId ? 'kong_discard' : game.discardCount === 1 && from === 0 ? 'earthly' : ''
   let hadWin = false
+  let lastWinner = from
   for (let offset = 1; offset <= 3; offset++) {
     const index = (from + offset) % 4
     const player = game.players[index]
     if (player.isBot && !player.won && winningPattern(player, tile, winEvent)) {
       recordWin(game, index, from, tile, false, winEvent)
       hadWin = true
+      lastWinner = index
     }
   }
   const human = game.players[0]
   if (from !== 0 && !human.won) {
     const canWin = Boolean(winningPattern(human, tile, winEvent))
-    const clearSuit = !human.hand.some(value => value.endsWith(human.missingSuit)) && !tile.endsWith(human.missingSuit)
-    const canKong = !hadWin && clearSuit && count(human.hand, tile) === 3 && game.wall.length > 0
-    const canPung = !hadWin && clearSuit && count(human.hand, tile) >= 2
+    const canMeldSuit = !tile.endsWith(human.missingSuit)
+    const canKong = !hadWin && canMeldSuit && count(human.hand, tile) === 3 && game.wall.length > 0
+    const canPung = !hadWin && canMeldSuit && count(human.hand, tile) >= 2
     if (canWin || canKong || canPung) {
       game.phase = 'claim'
-      game.pending = { from, tile, canWin, canKong, canPung, hadWin, winEvent }
+      game.pending = { from, tile, canWin, canKong, canPung, hadWin, winEvent, lastWinner }
       return
     }
   }
-  endDiscard(game, from, tile, hadWin)
+  endDiscard(game, from, tile, hadWin, hadWin ? lastWinner : from)
 }
 
 function discard(game, index, tile) {
@@ -312,21 +324,25 @@ export function playHumanAction(source, action) {
     Object.keys(action || {}).every(key => action[key] === item[key]))) throw new Error('当前不能执行此操作')
   if (action.type === 'select_suit') {
     game.players[0].missingSuit = action.suit
-    game.phase = winningPattern(game.players[0], null, 'heavenly') ? 'self_action' : 'discard'
+    game.phase = winningPattern(game.players[0], null, 'heavenly') ||
+      (game.wall.length && selfKongs(game.players[0]).length) ? 'self_action' : 'discard'
     log(game, `你选择定缺${{ w: '万', t: '筒', s: '条' }[action.suit]}`)
   } else if (action.type === 'discard') discard(game, 0, action.tile)
   else if (game.phase === 'claim') {
-    const { from, tile, hadWin, winEvent, source: claimSource } = game.pending
+    const { from, tile, hadWin, winEvent, source: claimSource, lastWinner } = game.pending
     if (action.type === 'win') {
       recordWin(game, 0, from, tile, false, winEvent)
-      if (claimSource === 'added_kong') finishRobbedKong(game, from, tile)
-      else afterTurn(game, from)
+      if (claimSource === 'added_kong') finishRobbedKong(game, from, tile, 0)
+      else {
+        game.players[from].lastKongId = null
+        afterTurn(game, 0)
+      }
     } else if (claimSource === 'added_kong') {
-      if (hadWin) finishRobbedKong(game, from, tile)
+      if (hadWin) finishRobbedKong(game, from, tile, lastWinner ?? from)
       else performKong(game, from, tile, 'added')
     } else if (action.type === 'kong') performKong(game, 0, tile, 'point', from)
     else if (action.type === 'pung') performPung(game, 0, tile)
-    else endDiscard(game, from, tile, hadWin)
+    else endDiscard(game, from, tile, hadWin, hadWin ? (lastWinner ?? from) : from)
   } else if (game.phase === 'self_action') {
     if (action.type === 'win') { recordWin(game, 0, 0, null, true, game.players[0].lastKongId ? 'kong_flower' : game.discardCount === 0 ? 'heavenly' : ''); afterTurn(game, 0) }
     else if (action.type === 'kong') performSelfKong(game, action)

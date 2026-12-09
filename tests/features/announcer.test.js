@@ -24,6 +24,14 @@ describe('public move announcer', () => {
     expect(announcement({ type: 'draw', tile: '3s' })).toBe(null)
     expect(announcement({ type: 'discard', tile: 'secret' })).toBe(null)
   })
+  it('distinguishes a pung upgraded to a kong and shows its separate kong payment', () => {
+    expect(announcement({ type: 'kong', kind: 'added', tile: '5t', scoreDelta: '18' })?.caption)
+      .toBe('续杠 5筒 · 杠分 +18')
+    expect(announcement({ type: 'kong', kind: 'point', tile: '5t', scoreDelta: '6' })?.caption)
+      .toBe('点杠 5筒 · 杠分 +6')
+    expect(announcement({ type: 'kong', kind: 'concealed', scoreDelta: '18' })?.caption)
+      .toBe('暗杠 · 杠分 +18')
+  })
   it('deduplicates reconnect sequences and plays sequentially without blocking commands', async () => {
     const played = [], done = []
     const audio = { play: clip => { played.push(clip); return new Promise(resolve => done.push(resolve)) }, stop: vi.fn() }
@@ -102,7 +110,7 @@ describe('bot public event presentation', () => {
     game.phase = 'self_action'; game.players[0].missingSuit = 'w'
     game.players[0].hand = ['1t','1t','1t','1t','2s']
     game = playHumanAction(game, { type: 'kong', kind: 'concealed', tile: '1t' })
-    expect(game.publicEvents[0]).toEqual({ sequence: 1, type: 'kong', actorSeat: 0 })
+    expect(game.publicEvents[0]).toEqual({ sequence: 1, type: 'kong', actorSeat: 0, kind: 'concealed', scoreDelta: '18' })
     game.publicEvents[0].tile = '1t'
     expect(publicBotEvents(game)[0]).not.toHaveProperty('tile')
     expect(game.publicEvents[0].tile).toBe('1t')
@@ -114,7 +122,8 @@ describe('bot public event presentation', () => {
       game.players[0].hand = ['1t', '1t', '1t', '2s']
       game.pending = { from: 1, tile: '1t', canPung: true, canKong: true, hadWin: false }
       const result = playHumanAction(game, type === 'kong' ? { type, kind: 'point', tile: '1t' } : { type })
-      expect(result.publicEvents).toEqual([{ sequence: 1, type, actorSeat: 0, tile: '1t' }])
+      expect(result.publicEvents).toEqual([{ sequence: 1, type, actorSeat: 0, tile: '1t',
+        ...(type === 'kong' ? { kind: 'point', scoreDelta: '6' } : {}) }])
     }
     let game = createBotGame({ humanName: '玩家', random: () => .3 })
     game.players[0].hand = ['1t', '2t', '3t', '4t', '5t', '6t', '7t', '8t', '9t', '1s', '2s', '3s', '5s', '5s']

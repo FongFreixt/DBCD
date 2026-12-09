@@ -1,15 +1,22 @@
 {
-  "name": "四川麻将记牌器",
-  "appid": "__UNI__SICHUAN_MAHJONG_TRACKER",
-  "description": "四川麻将牌局记录与统计",
-  "versionName": "1.0.0",
-  "versionCode": "100",
-  "transformPx": false,
-  "app-plus": {
-    "screenOrientation": ["portrait-primary", "landscape-primary", "landscape-secondary"],
-    "usingComponents": true
-  },
-  "mp-weixin": {
-    "usingComponents": true
-  }
+    "name" : "四川麻将记牌器",
+    "appid" : "__UNI__DD5C3F6",
+    "description" : "四川麻将牌局记录与统计",
+    "vueVersion" : "3",
+    "versionName" : "1.0.0",
+    "versionCode" : "100",
+    "transformPx" : false,
+    "app-plus" : {
+        "screenOrientation" : [ "portrait-primary", "landscape-primary", "landscape-secondary" ],
+        "usingComponents" : true,
+        "distribute" : {
+            "ios" : {
+                "dSYMs" : false
+            }
+        }
+    },
+    "mp-weixin" : {
+        "usingComponents" : true
+    },
+    "fallbackLocale" : "zh-Hans"
 }

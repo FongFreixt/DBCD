@@ -1,0 +1,9 @@
+[
+  {
+    "IndexName": "uid_idx",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [{ "Name": "uid", "Direction": "1" }],
+      "MgoIsUnique": false
+    }
+  }
+]

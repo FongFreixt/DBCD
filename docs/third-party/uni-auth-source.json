@@ -1,0 +1,24 @@
+{
+  "repository": "https://github.com/dcloudio/uni-starter",
+  "commit": "f32b26cda8b1e55822d1bd42264a9abdaf93fc2f",
+  "modules": {
+    "uni-id-pages": "1.1.27",
+    "uni-captcha": "0.8.2",
+    "uni-popup": "1.9.11",
+    "uni-scss": "1.0.3",
+    "uni-transition": "1.3.6",
+    "uni-config-center": "0.0.3",
+    "uni-data-checkbox": "1.0.6",
+    "uni-load-more": "1.3.7",
+    "uni-easyinput": "1.1.22",
+    "uni-icons": "2.0.12",
+    "uni-forms": "1.4.13",
+    "uni-id-common": "1.0.19",
+    "uni-list": "1.2.17",
+    "uni-badge": "1.2.2",
+    "uni-open-bridge-common": "1.2.1",
+    "uni-cloud-s2s": "1.0.1",
+    "uni-get-phone-number": "1.0.1"
+  },
+  "layout": "Front-end in src/uni_modules, cloud resources consolidated in uniCloud-alipay. Starter config and initial data excluded."
+}

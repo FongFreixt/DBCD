@@ -126,6 +126,20 @@ while index < len(lines):
             index += 1
         table(document, group)
         continue
+    image_match = re.fullmatch(r"!\[([^\]]+)\]\(([^)]+)\)", value)
+    if image_match:
+        image_path = (SOURCE.parent / image_match.group(2)).resolve()
+        paragraph = document.add_paragraph()
+        paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        paragraph.add_run().add_picture(str(image_path), width=Cm(16))
+        caption = document.add_paragraph()
+        caption.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        caption.add_run(image_match.group(1))
+        for run in caption.runs:
+            run.font.size = Pt(9)
+            run.font.color.rgb = RGBColor(87, 112, 99)
+        index += 1
+        continue
     if value.startswith("# "):
         paragraph = document.add_paragraph(style="Title")
         paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER

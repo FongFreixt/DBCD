@@ -9,7 +9,8 @@ const read = name => readFileSync(new URL(`../../src/pages/${name}.vue`, import.
 function mountPage(name, bindings) {
   const script = read(name).match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '')
   const hooks = {}
-  const api = { joinRoom: vi.fn(async () => ({})), createRoom: vi.fn(), setReady: vi.fn(async () => ({})), startRoom: vi.fn(async () => ({})) }
+  const api = { joinRoom: vi.fn(async () => ({})), createRoom: vi.fn(), setReady: vi.fn(async () => ({})),
+    addBot: vi.fn(async () => ({})), removeBot: vi.fn(async () => ({})), startRoom: vi.fn(async () => ({})) }
   const state = { status: 'connected', snapshot: { code: 'ABCD2345', hostUid: 'a', status: 'lobby', seats: [{ uid: 'a', ready: false }] } }
   const session = { state, events: [], connect: vi.fn(async () => state.snapshot), submit: vi.fn(), stop: vi.fn() }
   const deps = { ref, computed, enterLandscape, createAnnouncer, getRoomApi: () => api, createRoomSession: () => session,
@@ -71,11 +72,12 @@ describe('online room pages', () => {
   })
   it('replaces owner-entered four names with room entries and registers both routes', () => {
     for (const name of ['table/index', 'games/index']) {
-      expect(read(name)).toContain('创建房间')
-      expect(read(name)).toContain('加入房间')
       expect(read(name)).not.toContain('v-model="players[index]"')
       expect(read(name)).not.toContain('createGame(')
     }
+    expect(read('table/index')).toContain('创建房间')
+    expect(read('table/index')).toContain('凭房间码加入')
+    expect(read('games/index')).not.toContain('创建房间')
     expect(pages.pages.map(p => p.path)).toEqual(expect.arrayContaining(['pages/rooms/lobby', 'pages/rooms/match']))
     expect(read('games/index')).toContain('listGames()')
   })
@@ -98,6 +100,31 @@ describe('online room pages', () => {
     expect(h.api.startRoom).toHaveBeenCalledWith({ roomCode: 'ABCD2345' })
     h.hooks.hide()
     expect(h.session.stop).toHaveBeenCalled()
+  })
+  it('lets the host add and remove a bot seat from the lobby', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('uni', { redirectTo: vi.fn() })
+    const h = mountPage('rooms/lobby', 'addBot, removeBot')
+    h.hooks.load({ roomCode: 'ABCD2345' })
+    await h.hooks.show()
+    await h.page.addBot()
+    expect(h.api.addBot).toHaveBeenCalledWith({ roomCode: 'ABCD2345' })
+    await h.page.removeBot('ABCD2345:bot:1')
+    expect(h.api.removeBot).toHaveBeenCalledWith({ roomCode: 'ABCD2345', botUid: 'ABCD2345:bot:1' })
+    h.hooks.unload()
+  })
+  it('passes a completed lobby action response to the session without another room fetch', async () => {
+    vi.useFakeTimers()
+    const h = mountPage('rooms/lobby', 'ready')
+    h.hooks.load({ roomCode: 'ABCD2345' })
+    await h.hooks.show()
+    const updated = { ...h.session.state.snapshot, seats: [{ uid: 'a', ready: true }] }
+    h.api.setReady.mockResolvedValueOnce(updated)
+    h.session.connect.mockClear()
+    await h.page.ready()
+    expect(h.session.connect).toHaveBeenCalledOnce()
+    expect(h.session.connect).toHaveBeenCalledWith('ABCD2345', updated)
+    h.hooks.unload()
   })
   it('shows rejected room codes in plain Chinese and never opens a match', async () => {
     vi.useFakeTimers()
@@ -167,7 +194,7 @@ describe('online room pages', () => {
     h.session.connect.mockClear()
     resolve({}); await staleJoin
     expect(h.session.connect).not.toHaveBeenCalled()
-    expect(h.api.joinRoom).toHaveBeenCalledTimes(2)
+    expect(h.api.joinRoom).toHaveBeenCalledTimes(1)
     h.hooks.unload()
   })
 })

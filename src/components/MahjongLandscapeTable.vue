@@ -3,7 +3,7 @@
     <view class="table-tools"><slot name="tools" /><button v-if="view?.phase === 'finished'" @click="showSettlement = true">查看结算</button><button class="history-toggle" @click="showHistory = !showHistory">{{ showHistory ? '收起动态' : '最近动作' }}</button></view>
     <view v-for="(player, index) in view?.players || []" :key="player.uid || player.id || index" class="seat" :class="[`seat-${relativeSeat(index, viewer)}`, { current: index === view.current }]">
       <view class="seat-caption"><view class="seat-identity"><cloud-image v-if="player.avatarUrl" :src="player.avatarUrl" width="28px" height="28px" border-radius="50%" mode="aspectFill" /><view v-else class="seat-avatar-fallback">{{ (player.name || '牌').slice(0, 1) }}</view><text>{{ player.name || (index === viewer ? '我' : `牌友${index + 1}`) }}</text></view><text>{{ view.scores?.[index] ?? 0 }} 分{{ player.won ? ' · 已胡' : '' }}</text></view>
-      <text v-if="view.phase !== 'exchange3'" class="seat-missing-suit" :class="{ pending: !player.missingSuit }">{{ missingSuitLabel(player.missingSuit) }}</text>
+      <text v-if="view.phase !== 'exchange3'" class="seat-missing-suit" :class="{ pending: !player.missingSuit && !player.missingSuitSelected }">{{ missingSuitLabel(player) }}</text>
       <text v-if="seatAlert(index)" class="seat-alert" aria-live="polite">{{ seatAlert(index) }}</text>
       <view v-if="index !== viewer" class="hidden-hand" :aria-label="`暗牌 ${player.handCount ?? 0} 张`"><template v-if="!failedBack"><image v-for="n in Math.min(player.handCount ?? 0, 14)" :key="n" class="back-tile" :src="backImage" mode="aspectFit" @error="failedBack = true" /></template><text v-else>暗牌 {{ player.handCount }} 张</text></view>
       <view class="melds"><view v-for="(meld, m) in player.melds || []" :key="m" class="meld"><view v-for="(tile, t) in meld.tiles || []" :key="t" class="public-tile"><template v-if="tile === null"><image v-if="!failedBack" :src="backImage" aria-label="暗杠牌" mode="aspectFit" @error="failedBack = true" /><text v-else>暗牌</text></template><image v-else-if="tileImage(tile) && !failed[tile]" :src="tileImage(tile)" :aria-label="tileLabel(tile)" mode="aspectFit" @error="failed[tile] = true" /><text v-else>{{ tileLabel(tile) }}</text></view></view></view>
@@ -15,7 +15,7 @@
     </view>
     <view class="bottom-dock">
       <view class="action-dock"><button v-if="exchangeAvailable" class="legal-action" :disabled="busy || exchangeSelection.length !== 3" @click="confirmExchange">确认换三张（{{ exchangeSelection.length }}/3）</button><button v-for="(action, index) in decisions" :key="index" class="legal-action" :class="{ win: action.type === 'win' }" :disabled="busy" @click="$emit('action', action)">{{ decisionLabel(action) }}</button><slot name="actions" /></view>
-      <view class="hand" aria-label="我的手牌"><button v-for="(tile, index) in hand" :key="`${tile}-${index}`" class="hand-tile" :class="{ playable: canDiscard(tile) || exchangeAvailable, selected: exchangeSelection.includes(index) }" :disabled="busy || !(canDiscard(tile) || exchangeAvailable)" :aria-label="`${tileLabel(tile)}${exchangeAvailable ? '，点击选择换牌' : canDiscard(tile) ? '，点击打出' : ''}`" @click="onTile(index, tile)"><image v-if="tileImage(tile) && !failed[tile]" :src="tileImage(tile)" mode="aspectFit" @error="failed[tile] = true" /><text v-else class="tile-fallback">{{ tileLabel(tile) }}</text></button></view>
+      <view class="hand" aria-label="我的手牌"><button v-for="(tile, index) in hand" :key="`${tile}-${index}`" class="hand-tile" :class="{ playable: canDiscard(tile) || exchangeAvailable, selected: exchangeSelection.includes(index) || selectedDiscardIndex === index }" :disabled="busy || !(canDiscard(tile) || exchangeAvailable)" :aria-label="`${tileLabel(tile)}${exchangeAvailable ? '，点击选择换牌' : canDiscard(tile) ? (selectedDiscardIndex === index ? '，再次点击确认打出' : '，点击选中准备打出') : ''}`" @click="onTile(index, tile)"><image v-if="tileImage(tile) && !failed[tile]" :src="tileImage(tile)" mode="aspectFit" @error="failed[tile] = true" /><text v-else class="tile-fallback">{{ tileLabel(tile) }}</text></button></view>
       <slot name="status" />
     </view>
     <view v-if="showHistory" class="recent-actions"><text v-for="event in events.slice(-6).reverse()" :key="event.sequence || event.id">{{ actionLabel(event) }}</text><text v-if="!events.length">暂无公开动作</text></view>
@@ -45,19 +45,35 @@ watch(() => props.view?.phase, phase => { if (phase === 'finished') showSettleme
 const scoreCategory = category => ({ win: '胡牌', kong: '杠牌', draw: '流局' })[category] || '计分'
 const signedScore = score => String(score ?? '0').replace(/^(?=\d*[1-9])/, '+')
 const playerName = playerId => props.view?.players?.find(player => (player.uid || player.id) === playerId)?.name || '牌友'
-const missingSuitLabel = suit => ({ w: '缺万', t: '缺筒', s: '缺条' })[suit] || '待定缺'
-const viewer = computed(() => props.view?.players?.findIndex(player => Array.isArray(player.hand)) ?? 0)
+const missingSuitLabel = player => ({ w: '缺万', t: '缺筒', s: '缺条' })[player?.missingSuit] || (player?.missingSuitSelected ? '已定缺' : '待定缺')
+const viewer = computed(() => {
+  const index = props.view?.players?.findIndex(player => Array.isArray(player.hand)) ?? -1
+  return index >= 0 ? index : 0
+})
 const hand = computed(() => [...(props.view?.players?.[viewer.value]?.hand || [])].sort((a, b) => ['w', 't', 's'].indexOf(a[1]) - ['w', 't', 's'].indexOf(b[1]) || Number(a[0]) - Number(b[0])))
 const exchangeAvailable = computed(() => props.legalActions.some(action => action.type === 'exchange3'))
 const exchangeDirectionLabel = computed(() => ({ clockwise: '顺时针', across: '对家', counterclockwise: '逆时针' })[props.view?.exchangeDirection] || '')
 const exchangeSelection = ref([])
+const selectedDiscardIndex = ref(-1)
 const decisions = computed(() => props.legalActions.filter(action => !['discard', 'exchange3'].includes(action.type)))
-watch(() => props.view?.phase, () => { exchangeSelection.value = [] })
+watch(() => props.view?.phase, () => { exchangeSelection.value = []; selectedDiscardIndex.value = -1 })
 watch(() => props.view?.exchangeSelected, selected => { if (selected) exchangeSelection.value = [] })
+watch(hand, () => { selectedDiscardIndex.value = -1 })
 function onTile(index, tile) {
-  if (!exchangeAvailable.value) { if (canDiscard(tile)) emit('action', { type: 'discard', tile }); return }
+  if (!exchangeAvailable.value) {
+    if (!canDiscard(tile)) return
+    // First tap raises the tile for confirmation; second tap discards it to avoid scroll misclicks.
+    if (selectedDiscardIndex.value !== index) { selectedDiscardIndex.value = index; return }
+    selectedDiscardIndex.value = -1
+    emit('action', { type: 'discard', tile })
+    return
+  }
   if (exchangeSelection.value.includes(index)) { exchangeSelection.value = exchangeSelection.value.filter(value => value !== index); return }
-  if (exchangeSelection.value.length >= 3 || exchangeSelection.value.length && hand.value[exchangeSelection.value[0]][1] !== tile[1]) return
+  if (exchangeSelection.value.length && hand.value[exchangeSelection.value[0]]?.[1] !== tile[1]) {
+    exchangeSelection.value = [index]
+    return
+  }
+  if (exchangeSelection.value.length >= 3) return
   exchangeSelection.value = [...exchangeSelection.value, index]
 }
 function confirmExchange() {

@@ -1,0 +1,24 @@
+{
+  "dcloudAppid": "",
+  "passwordSecret": [
+    { "type": "hmac-sha256", "version": 1 }
+  ],
+  "passwordStrength": "medium",
+  "tokenSecret": "",
+  "tokenExpiresIn": 7200,
+  "tokenExpiresThreshold": 1200,
+  "maxTokenLength": 10,
+  "passwordErrorLimit": 6,
+  "passwordErrorRetryTime": 3600,
+  "service": {
+    "sms": {
+      "name": "四川麻将记牌器",
+      "codeExpiresIn": 180,
+      "smsKey": "",
+      "smsSecret": "",
+      "scene": {
+        "login-by-sms": { "templateId": "" }
+      }
+    }
+  }
+}

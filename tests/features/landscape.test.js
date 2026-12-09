@@ -135,7 +135,8 @@ describe('shared landscape table', () => {
       const screen = { lockOrientation: vi.fn() }, navigator = { isFullscreen: () => false, setFullscreen: vi.fn() }
       vi.stubGlobal('plus', { screen, navigator })
       const hooks = {}, session = { state: { status: 'connected', snapshot: null }, events: [], connect: async () => { if (fail) throw Error('offline') }, stop: vi.fn() }
-      const deps = { ref, enterLandscape, createAnnouncer, requireAuth: () => true, createRoomSession: () => session,
+      const deps = { ref, computed, enterLandscape, createAnnouncer, requireAuth: () => true,
+        getRoomApi: () => ({}), getAuthSession: () => ({ uid: 'a' }), tileLabel, createRoomSession: () => session,
         onLoad: fn => { hooks.load = fn }, onShow: fn => { hooks.show = fn }, onHide: fn => { hooks.hide = fn }, onUnload: fn => { hooks.unload = fn } }
       const script = read('../../src/pages/rooms/match.vue').match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '')
       new Function(...Object.keys(deps), script)(...Object.values(deps))

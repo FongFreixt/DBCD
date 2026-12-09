@@ -1,5 +1,8 @@
 {
   "bsonType": "object",
   "permission": { "read": false, "create": false, "update": false, "delete": false },
-  "properties": { "_id": { "bsonType": "string" } }
+  "properties": {
+    "_id": { "bsonType": "string" },
+    "events": { "bsonType": "array", "arrayType": "object" }
+  }
 }

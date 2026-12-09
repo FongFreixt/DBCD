@@ -26,7 +26,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('room API', () => {
   it('mirrors all service calls and unwraps the cloud envelope', async () => {
-    const methods = ['createRoom', 'joinRoom', 'setReady', 'startRoom', 'snapshot', 'submit']
+    const methods = ['createRoom', 'joinRoom', 'leaveRoom', 'rematch', 'setReady', 'addBot', 'removeBot', 'startRoom', 'snapshot', 'submit']
     const cloud = Object.fromEntries(methods.map(method => [method, vi.fn(async input => ({ ok: true, data: input }))]))
     const api = makeRoomApi(cloud)
     for (const method of methods) {
@@ -36,7 +36,7 @@ describe('room API', () => {
     }
     vi.stubGlobal('uniCloud', { importObject: vi.fn(() => cloud) })
     await getRoomApi().snapshot({ roomCode: code })
-    expect(uniCloud.importObject).toHaveBeenCalledWith('mahjong-room')
+    expect(uniCloud.importObject).toHaveBeenCalledWith('mahjong-room', { customUI: true })
   })
   it('rejects returned cloud errors as well as thrown errors', async () => {
     const api = makeRoomApi({ snapshot: async () => ({ errCode: 'VERSION_CONFLICT', errMsg: 'stale' }) })
@@ -45,11 +45,49 @@ describe('room API', () => {
 })
 
 describe('room sessions', () => {
-  it('polls every second with one scheduler and deduplicates events and stale versions', async () => {
+  it('calls browser timers with the global receiver', async () => {
+    const set = vi.fn(function() {
+      if (this !== globalThis) throw new TypeError('Illegal invocation')
+      return 7
+    })
+    const clear = vi.fn(function() {
+      if (this !== globalThis) throw new TypeError('Illegal invocation')
+    })
+    vi.stubGlobal('setTimeout', set)
+    vi.stubGlobal('clearTimeout', clear)
+    try {
+      const session = createRoomSession({
+        api: { snapshot: async () => ({ code, status: 'lobby', version: 0, events: [] }) },
+        storage: { get: () => null, set: () => {} },
+      })
+      await session.connect(code)
+      expect(set).toHaveBeenCalledOnce()
+      session.stop()
+      expect(clear).toHaveBeenCalledWith(7)
+    } finally { vi.unstubAllGlobals() }
+  })
+  it('shows the full 30-second exchange countdown', async () => {
+    const h = setup({ snapshot: vi.fn(async () => ({ code, status: 'playing', phase: 'exchange3', version: 0,
+      serverNow: 1000, deadlineAt: 31000, players: [{ uid: 'a', hand: ['1w'] }], events: [] })) })
+    await h.session.connect(code)
+    expect(h.session.state.countdown).toBe(30)
+  })
+  it('accepts room events on Android runtimes without Array.at', async () => {
+    const original = Array.prototype.at
+    try {
+      Array.prototype.at = undefined
+      const h = setup({ snapshot: vi.fn(async () => ({ code, status: 'lobby', version: 0,
+        lastEventSequence: 1, events: [event(1)], seats: [{ uid: 'a' }] })) })
+      await h.session.connect(code)
+      expect(h.session.state.status).toBe('connected')
+      expect(h.session.state.lastSequence).toBe(1)
+    } finally { Array.prototype.at = original }
+  })
+  it('polls a playing room every two seconds with one scheduler and deduplicates events', async () => {
     const h = setup()
     await h.session.connect(code)
     expect(h.session.state.roomCode).toBe(code)
-    expect([...h.tasks.values()].map(t => t.delay)).toEqual([1000])
+    expect([...h.tasks.values()].map(t => t.delay)).toEqual([2000])
     h.api.snapshot.mockResolvedValueOnce(view(3, [event(1), event(2), event(2)]))
     await h.tick()
     h.api.snapshot.mockResolvedValueOnce(view(2, [event(1)]))
@@ -60,17 +98,36 @@ describe('room sessions', () => {
     await h.session.connect(code)
     expect(h.tasks.size).toBe(1)
   })
+  it('uses slower lobby and finished polls but keeps claim prompts timely', async () => {
+    const h = setup({ snapshot: vi.fn().mockResolvedValueOnce({ code, status: 'lobby', version: 0, events: [] })
+      .mockResolvedValueOnce({ code, status: 'playing', phase: 'claim', version: 1, events: [] })
+      .mockResolvedValueOnce({ code, status: 'finished', phase: 'finished', version: 2, events: [] }) })
+    await h.session.connect(code)
+    expect([...h.tasks.values()][0].delay).toBe(8000)
+    await h.tick()
+    expect([...h.tasks.values()][0].delay).toBe(1000)
+    await h.tick()
+    expect([...h.tasks.values()][0].delay).toBe(15000)
+  })
+  it('uses an authoritative action response without fetching another snapshot', async () => {
+    const h = setup()
+    const room = { code, status: 'lobby', version: 0, events: [], seats: [{ uid: 'a' }] }
+    await h.session.connect(code, room)
+    expect(h.api.snapshot).not.toHaveBeenCalled()
+    expect(h.session.state.snapshot).toEqual(room)
+    expect([...h.tasks.values()][0].delay).toBe(8000)
+  })
   it('restores only room code and cursor and fetches all missed events', async () => {
     const h = setup()
     await h.session.connect(code)
     h.session.stop()
-    expect([...h.storage.values()]).toEqual([{ roomCode: code, lastSequence: 1 }])
+    expect([...h.storage.values()]).toEqual([{ roomCode: code, lastSequence: 1, updatedAt: 1000 }])
     const next = setup({ snapshot: vi.fn(async () => view(4, [event(2), event(3)])) }, h.storage)
     await next.session.connect()
     expect(next.api.snapshot).toHaveBeenCalledWith({ roomCode: code, sinceSequence: 1 })
     expect(next.session.events.map(e => e.sequence)).toEqual([2, 3])
     expect(next.session.state.snapshot.version).toBe(4)
-    expect([...next.storage.values()]).toEqual([{ roomCode: code, lastSequence: 3 }])
+    expect([...next.storage.values()]).toEqual([{ roomCode: code, lastSequence: 3, updatedAt: 1000 }])
   })
   it('backs off offline polls exponentially and resets after recovery', async () => {
     const h = setup()
@@ -78,12 +135,48 @@ describe('room sessions', () => {
     h.api.snapshot.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'))
     await h.tick()
     expect(h.session.state.status).toBe('offline')
-    expect([...h.tasks.values()][0].delay).toBe(2000)
-    await h.tick()
     expect([...h.tasks.values()][0].delay).toBe(4000)
     await h.tick()
+    expect([...h.tasks.values()][0].delay).toBe(8000)
+    await h.tick()
     expect(h.session.state.status).toBe('connected')
-    expect([...h.tasks.values()][0].delay).toBe(1000)
+    expect([...h.tasks.values()][0].delay).toBe(2000)
+  })
+  it('keeps retrying a failed first entrant without requiring the reconnect button', async () => {
+    const h = setup()
+    await h.session.connect(code)
+    h.api.snapshot.mockRejectedValueOnce(new Error('events')).mockRejectedValueOnce(new Error('events'))
+      .mockRejectedValueOnce(new Error('events')).mockResolvedValueOnce(view(1, []))
+    await h.tick()
+    expect(h.session.state.status).toBe('offline')
+    await h.tick()
+    await h.tick()
+    expect([...h.tasks.values()][0].delay).toBe(16000)
+    await h.tick()
+    expect(h.session.state.status).toBe('connected')
+    expect([...h.tasks.values()][0].delay).toBe(2000)
+  })
+  it('shows a newly joined seat to the first entrant on the next poll', async () => {
+    const first = { code, status: 'lobby', version: 0, seats: [{ uid: 'a', ready: false }], events: [] }
+    const second = { ...first, seats: [...first.seats, { uid: 'b', ready: false }] }
+    const h = setup({ snapshot: vi.fn().mockResolvedValueOnce(first).mockResolvedValue(second) })
+    await h.session.connect(code)
+    expect(h.session.state.snapshot.seats).toHaveLength(1)
+    await h.tick()
+    expect(h.session.state.snapshot.seats.map(seat => seat.uid)).toEqual(['a', 'b'])
+  })
+  it('keeps confirmed seats visible during a same-room reconnect', async () => {
+    let resolve
+    const h = setup()
+    await h.session.connect(code)
+    const confirmed = h.session.state.snapshot
+    h.api.snapshot.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+    const reconnecting = h.session.connect(code)
+    expect(h.session.state.status).toBe('connecting')
+    expect(h.session.state.snapshot).toBe(confirmed)
+    resolve(view(2, []))
+    await reconnecting
+    expect(h.session.state.status).toBe('connected')
   })
   it('stops on leaving a view and ignores a late response', async () => {
     let resolve
@@ -117,7 +210,7 @@ describe('room sessions', () => {
     expect(h.session.events.map(e => e.sequence)).toEqual([1, 2])
   })
   it.each(['VERSION_CONFLICT', 'INVALID_ACTION', 'NOT_YOUR_TURN', 'TILE_NOT_IN_HAND',
-    'MISSING_SUIT_FIRST', 'INVALID_WIN', 'DECISION_EXPIRED'])(
+    'MISSING_SUIT_FIRST', 'INVALID_WIN', 'DECISION_EXPIRED', 'INVALID_EXCHANGE', 'INVALID_KONG'])(
     'refreshes after definitive %s rejection and permits a new legal action', async errorCode => {
     const h = setup({ submit: vi.fn().mockRejectedValueOnce(failure(errorCode)).mockResolvedValueOnce(view(5, [event(4)])) })
     await h.session.connect(code)
@@ -149,7 +242,7 @@ describe('room sessions', () => {
     expect(h.session.state.status).toBe('auth-required')
     expect(h.onAuthRequired).toHaveBeenCalledOnce()
     expect(h.tasks.size).toBe(0)
-    expect([...h.storage.values()]).toEqual([{ roomCode: code, lastSequence: 1 }])
+    expect([...h.storage.values()]).toEqual([{ roomCode: code, lastSequence: 1, updatedAt: 1000 }])
     h.session.stop()
     expect(h.session.state.pendingAction).toBeNull()
     expect(h.session.state.snapshot).toBeNull()
@@ -198,7 +291,7 @@ describe('room sessions', () => {
     expect(h.onAuthRequired).toHaveBeenCalledOnce()
     expect(h.session.state.status).toBe('auth-required')
     expect(h.tasks.size).toBe(0)
-    expect([...h.storage.values()]).toEqual([{ roomCode: code, lastSequence: 1 }])
+    expect([...h.storage.values()]).toEqual([{ roomCode: code, lastSequence: 1, updatedAt: 1000 }])
     expect(h.api.submit).not.toHaveBeenCalled()
   })
   it('derives a capped ten-second countdown from server time without submitting timeouts', async () => {

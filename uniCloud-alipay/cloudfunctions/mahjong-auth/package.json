@@ -1,0 +1,8 @@
+{
+  "name": "mahjong-auth",
+  "private": true,
+  "type": "commonjs",
+  "dependencies": {
+    "uni-id-common": "file:../common/uni-id-common"
+  }
+}

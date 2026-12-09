@@ -1,0 +1,16 @@
+{
+  "bsonType": "object",
+  "required": ["window_started_at", "attempt_count", "updated_at"],
+  "permission": {
+    "read": false,
+    "create": false,
+    "update": false,
+    "delete": false
+  },
+  "properties": {
+    "_id": { "bsonType": "string" },
+    "window_started_at": { "bsonType": "timestamp" },
+    "attempt_count": { "bsonType": "int", "minimum": 0 },
+    "updated_at": { "bsonType": "timestamp" }
+  }
+}

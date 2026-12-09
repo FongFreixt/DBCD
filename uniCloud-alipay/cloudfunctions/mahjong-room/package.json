@@ -4,5 +4,9 @@
   "type": "commonjs",
   "dependencies": {
     "uni-id-common": "file:../common/uni-id-common"
+  },
+  "cloudfunction-config": {
+    "timeout": 60,
+    "triggers": [{ "name": "roomCleanup", "type": "timer", "config": "17 */5 * * * * *" }]
   }
 }

@@ -1,6 +1,8 @@
 const SUITS = ['w', 't', 's']
+const SELECT_SUIT_TIMEOUT_MS = 20000
 const { classifyWinningHand } = require('./hand-scoring')
 const { calculateSettlement } = require('./scoring')
+const { chooseBotDiscard } = require('./bot-evaluator')
 const TILE_IDS = SUITS.flatMap(suit => Array.from({ length: 9 }, (_, index) => `${index + 1}${suit}`))
 const clone = value => JSON.parse(JSON.stringify(value))
 
@@ -16,10 +18,14 @@ function seatFor(state, uid) {
   return player
 }
 
-function createRound({ seatUids, baseScore = 6, random = Math.random } = {}) {
+function createRound({ seatUids, baseScore = 6, random = Math.random, dice = null, exchangeThree = false, now = 0 } = {}) {
   if (!Array.isArray(seatUids) || seatUids.length !== 4 || new Set(seatUids).size !== 4 ||
     seatUids.some(uid => typeof uid !== 'string' || !uid.trim())) fail('INVALID_PLAYERS')
   if (!Number.isSafeInteger(Number(baseScore)) || Number(baseScore) <= 0) fail('INVALID_SCORING_RULES')
+  if (dice !== null && (!Array.isArray(dice) || dice.length !== 2 || dice.some(value => !Number.isInteger(value) || value < 1 || value > 6))) fail('INVALID_DICE')
+  const total = dice ? dice[0] + dice[1] : 1
+  const dealer = dice ? (total - 1) % 4 : 0
+  const exchangeDirection = dice ? ['clockwise', 'across', 'counterclockwise'][total % 3] : 'clockwise'
   const wall = TILE_IDS.flatMap(tile => [tile, tile, tile, tile])
   for (let index = wall.length - 1; index > 0; index--) {
     const other = Math.min(index, Math.max(0, Math.floor(random() * (index + 1))))
@@ -27,10 +33,11 @@ function createRound({ seatUids, baseScore = 6, random = Math.random } = {}) {
   }
   const players = seatUids.map(uid => ({ uid, hand: [], melds: [], discards: [],
     missingSuit: null, won: false, winOrder: 0, lastKongId: null }))
-  for (let deal = 0; deal < 13; deal++) for (const player of players) player.hand.push(wall.pop())
-  players[0].hand.push(wall.pop())
-  return { version: 0, baseScore: Number(baseScore), players, wall, current: 0, dealer: 0,
-    phase: 'select_suit', deadlineAt: null, lastEventSequence: 0,
+  for (let deal = 0; deal < 13; deal++) for (let offset = 0; offset < 4; offset++) players[(dealer + offset) % 4].hand.push(wall.pop())
+  players[dealer].hand.push(wall.pop())
+  return { version: 0, baseScore: Number(baseScore), players, wall, current: dealer, dealer,
+    dice, exchangeDirection, exchangeSelections: {},
+    phase: exchangeThree ? 'exchange3' : 'select_suit', deadlineAt: exchangeThree ? now + 30000 : null, lastEventSequence: 0,
     pending: null, lastDiscard: null, kongSerial: 0, discardCount: 0,
     events: [], scores: ['0', '0', '0', '0'], finishedAt: null }
 }
@@ -38,6 +45,7 @@ function createRound({ seatUids, baseScore = 6, random = Math.random } = {}) {
 function legalActions(state, uid) {
   const player = seatFor(state, uid)
   if (player.won || state.phase === 'finished') return []
+  if (state.phase === 'exchange3') return state.exchangeSelections?.[uid] ? [] : [{ type: 'exchange3' }]
   if (state.phase === 'select_suit') return player.missingSuit === null ? SUITS.map(suit => ({ type: 'select_suit', suit })) : []
   if (state.phase === 'claim') return state.pending.responses[uid] ? [] : clone(state.pending.choices[uid] || [])
   if (state.players[state.current].uid !== uid) return []
@@ -62,13 +70,15 @@ function pattern(player, tile, winEvent) {
 const selfContext = state => state.players[state.current].lastKongId ? 'kong_flower' :
   state.current === state.dealer && state.discardCount === 0 ? 'heavenly' : ''
 function selfKongs(player) {
-  if (player.hand.some(t => t.endsWith(player.missingSuit))) return []
-  return [...new Set(player.hand)].filter(tile => count(player.hand, tile) === 4 ||
-    player.melds.some(m => m.type === 'pung' && m.tiles[0] === tile)).map(tile => ({ type: 'kong', tile }))
+  return [...new Set(player.hand)].filter(tile => !tile.endsWith(player.missingSuit) &&
+    (count(player.hand, tile) === 4 ||
+      player.melds.some(m => m.type === 'pung' && m.tiles[0] === tile))).map(tile => ({ type: 'kong', tile }))
 }
 function emit(state, type, actorUid, now, tile, scoreEvent) {
-  state.events.push({ sequence: ++state.lastEventSequence, type, actorUid, at: now,
-    ...(tile ? { tile } : {}), ...(scoreEvent ? { scoreEvent } : {}) })
+  const event = { sequence: ++state.lastEventSequence, type, actorUid, at: now,
+    ...(tile ? { tile } : {}), ...(scoreEvent ? { scoreEvent } : {}) }
+  state.events.push(event)
+  return event
 }
 function score(state) {
   state.settlement = calculateSettlement({ players: state.players.map(p => p.uid),
@@ -120,20 +130,26 @@ function win(state, index, from, tile, now, context, self = false) {
   player.won = true; player.winOrder = state.players.filter(p => p.won).length
   score(state)
 }
+function upgradePungToKong(player, tile) {
+  const meld = player.melds.find(m => m.type === 'pung' && m.tiles[0] === tile)
+  if (!meld || count(player.hand, tile) < 1) fail('INVALID_KONG')
+  remove(player.hand, tile, 1)
+  meld.type = 'added_kong'; meld.tiles.push(tile)
+}
 function kong(state, index, tile, kind, from, now) {
   const player = state.players[index]
-  if (kind === 'added') {
-    remove(player.hand, tile, 1)
-    const meld = player.melds.find(m => m.type === 'pung' && m.tiles[0] === tile)
-    meld.type = 'added_kong'; meld.tiles.push(tile)
-  } else {
+  if (kind === 'added') upgradePungToKong(player, tile)
+  else {
     remove(player.hand, tile, kind === 'point' ? 3 : 4)
     player.melds.push({ type: `${kind}_kong`, tiles: Array(4).fill(tile) })
   }
   player.lastKongId = `kong-${++state.kongSerial}`
-  emit(state, 'kong', player.uid, now, kind === 'concealed' ? null : tile, { type: 'kong', kind, kongId: player.lastKongId,
+  const previousScore = BigInt(state.scores[index])
+  const event = emit(state, 'kong', player.uid, now, kind === 'concealed' ? null : tile, { type: 'kong', kind, kongId: player.lastKongId,
     actorId: player.uid, activePlayerIds: active(state), ...(kind === 'point' ? { fromPlayerId: state.players[from].uid } : {}) })
-  state.current = index; state.pending = null; score(state); draw(state, now)
+  state.current = index; state.pending = null; score(state)
+  event.scoreDelta = (BigInt(state.scores[index]) - previousScore).toString()
+  draw(state, now)
 }
 function openClaims(state, from, tile, source, now) {
   const context = source === 'added_kong' ? 'rob_kong' : state.players[from].lastKongId ? 'kong_discard' :
@@ -143,8 +159,8 @@ function openClaims(state, from, tile, source, now) {
     const p = state.players[(from + offset) % 4]
     if (p.won) continue
     const options = pattern(p, tile, context) ? [{ type: 'win' }] : []
-    const clear = ![...p.hand, tile].some(t => t.endsWith(p.missingSuit))
-    if (source !== 'added_kong' && clear) {
+    const canMeldSuit = !tile.endsWith(p.missingSuit)
+    if (source !== 'added_kong' && canMeldSuit) {
       if (count(p.hand, tile) === 3 && state.wall.length) options.push({ type: 'kong', tile })
       if (count(p.hand, tile) >= 2) options.push({ type: 'pung' })
     }
@@ -162,7 +178,8 @@ function resolveClaims(state, now) {
   if (winners.length) {
     for (const i of winners) win(state, i, from, tile, now, context)
     if (source === 'added_kong') remove(state.players[from].hand, tile, 1)
-    advance(state, from, now); return
+    state.players[from].lastKongId = null
+    advance(state, winners[winners.length - 1], now); return
   }
   if (source === 'added_kong') { kong(state, from, tile, 'added', null, now); return }
   state.players[from].lastKongId = null
@@ -180,7 +197,7 @@ function resolveClaims(state, now) {
   advance(state, from, now)
 }
 const PHASE_ACTIONS = {
-  select_suit: ['select_suit'], discard: ['discard'], self_action: ['win','kong','pass'],
+  exchange3: ['exchange3'], select_suit: ['select_suit'], discard: ['discard'], self_action: ['win','kong','pass'],
   claim: ['win','kong','pung','pass'], finished: [],
 }
 function applyAction(source, uid, action, now) {
@@ -190,17 +207,43 @@ function applyAction(source, uid, action, now) {
 function transitionAction(source, uid, action, now) {
   const player = seatFor(source, uid)
   if (!action || typeof action !== 'object' || !Number.isFinite(now) ||
-    Object.keys(action).some(key => !['type','tile','suit'].includes(key))) fail('INVALID_ACTION')
+    Object.keys(action).some(key => !['type','tile','suit','tiles'].includes(key))) fail('INVALID_ACTION')
   if (['discard','self_action'].includes(source.phase) && source.players[source.current].uid !== uid) fail('NOT_YOUR_TURN')
   if (source.phase === 'discard' && action.type === 'discard') {
     if (!player.hand.includes(action.tile)) fail('TILE_NOT_IN_HAND')
     if (player.hand.some(t => t.endsWith(player.missingSuit)) && !action.tile.endsWith(player.missingSuit)) fail('MISSING_SUIT_FIRST')
   }
+  if (source.phase === 'exchange3' && action.type === 'exchange3') {
+    if (Object.keys(action).length !== 2 || !Array.isArray(action.tiles) || action.tiles.length !== 3 ||
+      action.tiles.some(tile => typeof tile !== 'string' || !TILE_IDS.includes(tile)) ||
+      new Set(action.tiles.map(tile => tile[1])).size !== 1) fail('INVALID_EXCHANGE')
+    const available = [...player.hand]
+    for (const tile of action.tiles) {
+      const index = available.indexOf(tile)
+      if (index < 0) fail('TILE_NOT_IN_HAND')
+      available.splice(index, 1)
+    }
+  }
   if (!PHASE_ACTIONS[source.phase]?.includes(action.type) || !legalActions(source, uid).some(a =>
+    source.phase === 'exchange3' && action.type === 'exchange3' ||
     Object.keys(a).length === Object.keys(action).length && Object.keys(a).every(key => a[key] === action[key]))) fail('INVALID_ACTION')
   const state = clone(source), index = state.players.findIndex(p => p.uid === uid), p = state.players[index]
   const before = state.events.length
-  if (state.phase === 'select_suit') {
+  if (state.phase === 'exchange3') {
+    state.exchangeSelections[uid] = [...action.tiles]
+    emit(state, 'exchange_selected', null, now)
+    if (state.players.every(item => state.exchangeSelections[item.uid])) {
+      // Seat indices advance from bottom to right in the table UI, which is
+      // counterclockwise around the physical table.
+      const offset = { clockwise: 3, across: 2, counterclockwise: 1 }[state.exchangeDirection]
+      const incoming = state.players.map((_, index) => state.exchangeSelections[state.players[(index - offset + 4) % 4].uid])
+      for (const item of state.players) for (const tile of state.exchangeSelections[item.uid]) remove(item.hand, tile, 1)
+      state.players.forEach((item, index) => item.hand.push(...incoming[index]))
+      state.exchangeSelections = {}
+      state.phase = 'select_suit'; state.deadlineAt = now + SELECT_SUIT_TIMEOUT_MS
+      emit(state, 'exchange_complete', null, now)
+    }
+  } else if (state.phase === 'select_suit') {
     p.missingSuit = action.suit; emit(state, 'select_suit', uid, now)
     if (state.players.every(p => p.missingSuit !== null)) setTurnPhase(state, now)
   } else if (state.phase === 'claim') {
@@ -229,6 +272,30 @@ function chooseTimeoutDiscard(player) {
     SUITS.indexOf(a[1]) - SUITS.indexOf(b[1]) || Number(a[0]) - Number(b[0]))[0]
 }
 
+function chooseExchangeTiles(hand) {
+  // Prefer shedding 3 tiles from the shortest eligible suit (>= 3 tiles) so the player
+  // keeps their strongest suit intact and can declare the shed suit as missingSuit.
+  const suit = SUITS.map(value => ({ value, tiles: hand.filter(tile => tile.endsWith(value)).sort() }))
+    .filter(item => item.tiles.length >= 3).sort((a, b) => a.tiles.length - b.tiles.length || SUITS.indexOf(a.value) - SUITS.indexOf(b.value))[0]
+  if (!suit) fail('INVALID_EXCHANGE_STATE')
+  return suit.tiles.slice(0, 3)
+}
+
+function chooseLeastSuit(hand) {
+  return SUITS.map(value => ({ value, count: hand.filter(tile => tile.endsWith(value)).length }))
+    .sort((a, b) => a.count - b.count || SUITS.indexOf(a.value) - SUITS.indexOf(b.value))[0].value
+}
+
+function chooseBotAction(state, uid) {
+  const options = legalActions(state, uid)
+  if (!options.length) return null
+  const player = seatFor(state, uid)
+  if (state.phase === 'exchange3') return { type: 'exchange3', tiles: chooseExchangeTiles(player.hand) }
+  if (state.phase === 'select_suit') return { type: 'select_suit', suit: chooseLeastSuit(player.hand) }
+  if (state.phase === 'discard') return { type: 'discard', tile: chooseBotDiscard(state, player, options) }
+  return ['win', 'kong', 'pung', 'pass'].map(type => options.find(action => action.type === type)).find(Boolean) || null
+}
+
 function advanceTimeouts(source, now) {
   if (!Number.isFinite(now)) fail('INVALID_ACTION')
   let state = clone(source)
@@ -238,7 +305,15 @@ function advanceTimeouts(source, now) {
   for (let steps = 0; Number.isFinite(state.deadlineAt) && state.deadlineAt <= now; steps++) {
     if (steps >= 512) fail('TIMEOUT_LIMIT_EXCEEDED')
     const at = state.deadlineAt
-    if (state.phase === 'claim') {
+    if (state.phase === 'exchange3') {
+      for (const player of state.players) if (!state.exchangeSelections[player.uid]) {
+        state = transitionAction(state, player.uid, { type: 'exchange3', tiles: chooseExchangeTiles(player.hand) }, at).state
+      }
+    } else if (state.phase === 'select_suit') {
+      for (const player of state.players) if (player.missingSuit === null) {
+        state = transitionAction(state, player.uid, { type: 'select_suit', suit: chooseLeastSuit(player.hand) }, at).state
+      }
+    } else if (state.phase === 'claim') {
       const unanswered = Object.keys(state.pending.choices).filter(uid => !state.pending.responses[uid])
       for (const uid of unanswered) state = transitionAction(state, uid, { type: 'pass' }, at).state
       if (!unanswered.length) fail('INVALID_TIMEOUT_STATE')
@@ -254,22 +329,31 @@ function advanceTimeouts(source, now) {
 
 // Explicit allowlist for snapshot/event transports. Draws never expose tile identities.
 function publicEvents(events) {
-  return events.map(({ sequence, type, actorUid, at, tile, scoreEvent }) => ({ sequence, type, actorUid, at,
-    ...(tile && type !== 'draw' && !(type === 'kong' && scoreEvent?.kind === 'concealed') ? { tile } : {}) }))
+  return events.map(({ sequence, type, actorUid, at, tile, scoreEvent, scoreDelta }) => ({ sequence, type, actorUid, at,
+    ...(tile && type !== 'draw' && !(type === 'kong' && scoreEvent?.kind === 'concealed') ? { tile } : {}),
+    ...(type === 'kong' && ['point', 'concealed', 'added'].includes(scoreEvent?.kind) ? { kind: scoreEvent.kind } : {}),
+    ...(type === 'kong' && /^(0|[1-9]\d*)$/.test(String(scoreDelta)) ? { scoreDelta } : {}) }))
 }
 
 function viewFor(state, uid) {
   seatFor(state, uid)
   return {
     version: state.version, phase: state.phase, deadlineAt: state.deadlineAt,
+    dice: state.dice, exchangeDirection: state.exchangeDirection,
+    exchangeProgress: Object.keys(state.exchangeSelections || {}).length,
+    exchangeSelected: Boolean(state.exchangeSelections?.[uid]),
     baseScore: state.baseScore, current: state.current, dealer: state.dealer,
     wallCount: state.wall.length, lastEventSequence: state.lastEventSequence,
     lastDiscard: clone(state.lastDiscard), scores: [...state.scores], finishedAt: state.finishedAt,
+    ...(state.phase === 'finished' && state.settlement ? { settlement: clone(state.settlement) } : {}),
     players: state.players.map(player => ({
       uid: player.uid, handCount: player.hand.length, melds: player.melds.map(meld => ({ ...clone(meld),
         tiles: player.uid !== uid && meld.type === 'concealed_kong' ? meld.tiles.map(() => null) : [...meld.tiles],
       })),
-      discards: [...player.discards], missingSuit: player.missingSuit,
+      discards: [...player.discards],
+      // Hide opponents' chosen missing suit until everyone finishes select_suit.
+      missingSuit: state.phase === 'select_suit' && player.uid !== uid ? null : player.missingSuit,
+      missingSuitSelected: player.missingSuit !== null,
       won: player.won, winOrder: player.winOrder,
       ...(player.uid === uid ? { hand: [...player.hand] } : {}),
     })),
@@ -277,4 +361,4 @@ function viewFor(state, uid) {
   }
 }
 
-module.exports = { createRound, viewFor, legalActions, applyAction, publicEvents, advanceTimeouts, chooseTimeoutDiscard }
+module.exports = { createRound, viewFor, legalActions, applyAction, publicEvents, advanceTimeouts, chooseTimeoutDiscard, chooseBotAction }

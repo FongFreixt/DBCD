@@ -1,0 +1,12 @@
+{
+  "bsonType": "object",
+  "required": ["code_hash", "enabled", "created_at", "updated_at"],
+  "permission": { "read": false, "create": false, "update": false, "delete": false },
+  "properties": {
+    "_id": { "bsonType": "string" },
+    "code_hash": { "bsonType": "string" },
+    "enabled": { "bsonType": "bool" },
+    "created_at": { "bsonType": "timestamp" },
+    "updated_at": { "bsonType": "timestamp" }
+  }
+}
