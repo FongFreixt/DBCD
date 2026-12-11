@@ -20,6 +20,22 @@ describe('user supplied AI provider', () => {
     expect(JSON.stringify([...store.values()])).not.toContain('private-key')
   })
 
+  it('saves preset providers such as qwen even in App runtimes without global URL', () => {
+    const store = new Map()
+    vi.stubGlobal('uni', { getStorageSync: key => store.get(key), setStorageSync: (key, value) => store.set(key, value) })
+    vi.stubGlobal('URL', undefined)
+    const saved = saveAiConfig({ provider: 'qwen', model: 'qwen-plus', endpoint: '' })
+    expect(saved).toEqual({
+      provider: 'qwen',
+      endpoint: 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
+      model: 'qwen-plus',
+    })
+    expect(() => saveAiConfig({ provider: 'custom', model: 'demo', endpoint: 'http://example.com/v1/chat/completions' }))
+      .toThrow('HTTPS chat/completions')
+    expect(() => saveAiConfig({ provider: 'custom', model: 'demo', endpoint: 'not-a-url' }))
+      .toThrow('请输入完整的 HTTPS 接口地址')
+  })
+
   it('returns only a currently legal discard from a provider response', async () => {
     setAiKey('private-key')
     const request = vi.fn(options => options.success({

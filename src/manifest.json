@@ -18,5 +18,15 @@
     "mp-weixin" : {
         "usingComponents" : true
     },
-    "fallbackLocale" : "zh-Hans"
+    "fallbackLocale" : "zh-Hans",
+    "h5" : {
+        "title" : "四川麻将记牌器",
+        "router" : {
+            "mode" : "hash",
+            "base" : "./"
+        },
+        "devServer" : {
+            "https" : true
+        }
+    }
 }

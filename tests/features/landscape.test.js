@@ -106,6 +106,17 @@ describe('shared landscape table', () => {
     expect(() => enterLandscape({ screen, navigator })()).not.toThrow()
     expect(screen.lockOrientation).toHaveBeenLastCalledWith('portrait-primary')
   })
+  it('falls back to Web Screen Orientation API in H5 and includes CSS portrait rotation', () => {
+    const orientation = { lock: vi.fn(() => Promise.resolve()), unlock: vi.fn() }
+    const cleanup = enterLandscape(null, { screen: { orientation } })
+    expect(orientation.lock).toHaveBeenCalledWith('landscape')
+    cleanup(); cleanup()
+    expect(orientation.unlock).toHaveBeenCalledTimes(1)
+    const source = read('../../src/components/MahjongLandscapeTable.vue')
+    expect(source).toContain('@media (orientation: portrait)')
+    expect(source).toContain('rotate(90deg)')
+  })
+
   it('uses the supported uni device direction in an App service without a DOM screen', () => {
     const screen = { lockOrientation: vi.fn() }
     enterLandscape({ screen }, { uni: { getDeviceInfo: () => ({ deviceOrientation: 'landscape' }) } })()

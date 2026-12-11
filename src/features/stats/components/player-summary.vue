@@ -18,11 +18,11 @@ defineProps({ item: { type: Object, required: true } })
 .name { display: block; color: var(--mahjong-ink); font-size: 27rpx; font-weight: 800; }
 .rounds, .rate-label { display: block; margin-top: 4rpx; color: var(--mahjong-muted); font-size: 18rpx; }
 .win-rate { min-width: 88rpx; text-align: right; }
-.rate-number { color: var(--mahjong-cinnabar); font-size: 31rpx; font-weight: 850; }
-.metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7rpx; padding: 13rpx 7rpx; background: #F1F5EE; border-radius: 16rpx; }
+.rate-number { color: var(--mahjong-cinnabar); font-size: 32rpx; font-weight: 850; font-variant-numeric: tabular-nums; }
+.metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7rpx; padding: 14rpx 8rpx; background: #EFF5EC; border-radius: 16rpx; }
 .metric { display: flex; flex-direction: column; align-items: center; gap: 5rpx; }
-.metric-value { color: var(--mahjong-ink); font-size: 23rpx; font-weight: 800; }
+.metric-value { color: var(--mahjong-ink); font-size: 24rpx; font-weight: 800; font-variant-numeric: tabular-nums; }
 .primary-metric .metric-value { color: var(--mahjong-felt); }
-.metric-label { color: var(--mahjong-muted); font-size: 17rpx; }
-.extra-stats { display: flex; justify-content: space-between; gap: 5rpx; color: var(--mahjong-muted); font-size: 19rpx; }
+.metric-label { color: var(--mahjong-muted); font-size: 18rpx; }
+.extra-stats { display: flex; justify-content: space-between; gap: 5rpx; color: var(--mahjong-muted); font-size: 20rpx; font-variant-numeric: tabular-nums; }
 </style>

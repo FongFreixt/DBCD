@@ -1,9 +1,9 @@
 <template>
   <MahjongLandscapeTable :view="view ? { ...view, countdown } : null" :events="events" :legal-actions="view?.legalActions || []" :busy="busy || syncStatus !== 'connected' || Boolean(view?.paused)" @action="onAction">
-    <template #tools><button @click="backToRoom">返回房间</button><button v-if="canHostControl" :disabled="busy || syncStatus !== 'connected'" @click="togglePause">{{ view?.paused ? '继续对局' : '暂停对局' }}</button><button v-if="canHostControl" class="danger-tool" :disabled="busy || syncStatus !== 'connected'" @click="confirmEndMatch">结束对局</button><button :disabled="aiBusy || Boolean(view?.paused)" @click="askAi">{{ aiBusy ? '分析中' : 'AI 建议' }}</button></template>
+    <template #tools><button @click="backToRoom">返回</button><button v-if="canHostControl" :disabled="busy || syncStatus !== 'connected'" @click="togglePause">{{ view?.paused ? '继续' : '暂停对局' }}</button><button v-if="canHostControl" class="danger-tool" :disabled="busy || syncStatus !== 'connected'" @click="confirmEndMatch">结束对局</button><button class="ai-tool" :disabled="aiBusy || Boolean(view?.paused)" @click="askAi">{{ aiBusy ? '分析中…' : 'AI 建议' }}</button></template>
     <template #paused-actions><button v-if="canHostControl" :disabled="busy || syncStatus !== 'connected'" @click="togglePause">继续对局</button><button v-if="canHostControl" class="danger-tool" :disabled="busy || syncStatus !== 'connected'" @click="confirmEndMatch">结束对局</button></template>
     <template #actions><button v-if="pendingAction" :disabled="busy || syncStatus !== 'connected' || Boolean(view?.paused)" @click="onAction(pendingAction.action)">重试未确认操作</button><button v-if="canRematch" :disabled="busy || syncStatus !== 'connected'" @click="rematch">再来一局</button></template>
-    <template #status><text class="connection" role="status" aria-live="polite">{{ message || aiMessage || (syncStatus === 'connected' ? (view?.paused ? `房间 ${roomCode} · 房主已暂停对局` : busy ? '正在同步操作，等待确认' : `房间 ${roomCode} · 已同步`) : '正在同步，等待连接恢复') }}</text></template>
+    <template #status><view class="status-bar"><text class="connection" :class="{ highlight: Boolean(message || aiMessage) }" role="status" aria-live="polite">{{ message || aiMessage || (syncStatus === 'connected' ? (view?.paused ? `房间 ${roomCode} · 房主已暂停对局` : busy ? '正在同步操作，等待确认' : `房间 ${roomCode} · 已同步`) : '正在同步，等待连接恢复') }}</text></view></template>
   </MahjongLandscapeTable>
 </template>
 
@@ -81,12 +81,21 @@ function sync() {
   countdown.value = session.state.countdown
   pendingAction.value = session.state.pendingAction
 }
+function notifyError(title) {
+  try { uni.showToast({ title, icon: 'none' }) } catch {}
+}
 async function onAction(action) {
   if (busy.value || !active || syncStatus.value !== 'connected') return
   const token = generation
   busy.value = true; message.value = ''
   try { await session.submit(action) }
-  catch (error) { if (active && token === generation) message.value = explainActionError(error) }
+  catch (error) {
+    if (active && token === generation) {
+      const text = explainActionError(error)
+      message.value = text
+      notifyError(text)
+    }
+  }
   finally { if (active && token === generation) { busy.value = false; sync() } }
 }
 async function runHostControl(operation) {
@@ -154,5 +163,10 @@ onUnload(stop)
 </script>
 
 <style scoped>
-.connection { display: block; font-size: 11px; text-align: center; min-height: 15px; }button { margin: 0; min-width: 44px; min-height: 44px; line-height: 44px; padding: 0 10px; font-size: 13px; background: #F5EBD5; color: #124B39; }.danger-tool { background: #B94D42; color: #FFF8F5; }
+.status-bar { display: flex; justify-content: center; margin-top: 2px; }
+.connection { display: inline-block; max-width: 88%; padding: 1px 10px; border-radius: 999px; font-size: 11px; line-height: 1.45; text-align: center; color: rgba(245, 235, 213, .85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background .2s ease, color .2s ease; }
+.connection.highlight { padding: 3px 12px; background: rgba(11, 46, 34, .92); border: 1px solid rgba(231, 184, 107, .65); color: #FCE1A6; font-size: 12px; font-weight: 700; box-shadow: 0 4px 12px rgba(0, 0, 0, .3); }
+button { margin: 0; min-width: 44px; min-height: 32px; height: 32px; line-height: 1; padding: 0 9px; font-size: 11px; border-radius: 999px; border: 1px solid rgba(231, 184, 107, .3); background: rgba(11, 47, 35, .82); color: #F5EBD5; font-weight: 700; }
+.danger-tool { background: linear-gradient(155deg, #C45246, #96342A); border-color: rgba(255, 216, 208, .35); color: #FFF8F5; }
+.ai-tool { background: linear-gradient(155deg, rgba(240, 200, 118, .25), rgba(201, 148, 63, .22)); border-color: rgba(242, 203, 122, .72); color: #FCE2A8; }
 </style>

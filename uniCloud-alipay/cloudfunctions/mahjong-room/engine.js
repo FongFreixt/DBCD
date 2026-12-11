@@ -1,5 +1,6 @@
 const SUITS = ['w', 't', 's']
 const SELECT_SUIT_TIMEOUT_MS = 20000
+const DECISION_TIMEOUT_MS = 15000
 const { classifyWinningHand } = require('./hand-scoring')
 const { calculateSettlement } = require('./scoring')
 const { chooseBotDiscard } = require('./bot-evaluator')
@@ -36,7 +37,7 @@ function createRound({ seatUids, baseScore = 6, random = Math.random, dice = nul
   for (let deal = 0; deal < 13; deal++) for (let offset = 0; offset < 4; offset++) players[(dealer + offset) % 4].hand.push(wall.pop())
   players[dealer].hand.push(wall.pop())
   return { version: 0, baseScore: Number(baseScore), players, wall, current: dealer, dealer,
-    dice, exchangeDirection, exchangeSelections: {},
+    dice, exchangeDirection, exchangeSelections: {}, exchangeReceived: {},
     phase: exchangeThree ? 'exchange3' : 'select_suit', deadlineAt: exchangeThree ? now + 30000 : null, lastEventSequence: 0,
     paused: false, pausedAt: null, pausedBy: null, pausedRemainingMs: null,
     endedReason: null, endedBy: null,
@@ -96,7 +97,7 @@ function finish(state, now, wallDraw = false) {
 }
 function setDecisionPhase(state, phase, now) {
   state.phase = phase
-  state.deadlineAt = now + 10000
+  state.deadlineAt = now + DECISION_TIMEOUT_MS
 }
 function setTurnPhase(state, now) {
   const player = state.players[state.current]
@@ -297,14 +298,21 @@ function transitionAction(source, uid, action, now) {
       const offset = { clockwise: 3, across: 2, counterclockwise: 1 }[state.exchangeDirection]
       const incoming = state.players.map((_, index) => state.exchangeSelections[state.players[(index - offset + 4) % 4].uid])
       for (const item of state.players) for (const tile of state.exchangeSelections[item.uid]) remove(item.hand, tile, 1)
-      state.players.forEach((item, index) => item.hand.push(...incoming[index]))
+      state.exchangeReceived = {}
+      state.players.forEach((item, index) => {
+        item.hand.push(...incoming[index])
+        state.exchangeReceived[item.uid] = [...incoming[index]]
+      })
       state.exchangeSelections = {}
       state.phase = 'select_suit'; state.deadlineAt = now + SELECT_SUIT_TIMEOUT_MS
       emit(state, 'exchange_complete', null, now)
     }
   } else if (state.phase === 'select_suit') {
     p.missingSuit = action.suit; emit(state, 'select_suit', uid, now)
-    if (state.players.every(p => p.missingSuit !== null)) setTurnPhase(state, now)
+    if (state.players.every(p => p.missingSuit !== null)) {
+      state.exchangeReceived = {}
+      setTurnPhase(state, now)
+    }
   } else if (state.phase === 'claim') {
     state.pending.responses[uid] = clone(action)
     emit(state, 'claim_response', uid, now)
@@ -405,6 +413,7 @@ function viewFor(state, uid) {
     dice: state.dice, exchangeDirection: state.exchangeDirection,
     exchangeProgress: Object.keys(state.exchangeSelections || {}).length,
     exchangeSelected: Boolean(state.exchangeSelections?.[uid]),
+    exchangeReceivedTiles: state.phase === 'select_suit' && state.exchangeReceived?.[uid] ? [...state.exchangeReceived[uid]] : [],
     baseScore: state.baseScore, current: state.current, dealer: state.dealer,
     wallCount: state.wall.length, lastEventSequence: state.lastEventSequence,
     lastDiscard: clone(state.lastDiscard), scores: [...state.scores], finishedAt: state.finishedAt,

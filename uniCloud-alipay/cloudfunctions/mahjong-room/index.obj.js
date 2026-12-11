@@ -227,18 +227,34 @@ function createRoomService({ db, uid, nickname = '', avatarUrl = '', now = Date.
         const next = advanceTimeouts(room.state, now()).state
         changed = next.version !== room.state.version
         room.state = next
-        if (!room.state.paused && Number.isFinite(room.botDueAt) && now() >= room.botDueAt) {
+      }
+      const beforeOperationVersion = room.state?.version
+      let error
+      try { await operation(room, tx) } catch (caught) { if (!caught.code) throw caught; error = caught }
+      const operationChanged = room.state?.version !== beforeOperationVersion
+      if (room.state && !room.state.paused && !error) {
+        // In simultaneous phases (exchange3 / select_suit), once every human seat has acted,
+        // let remaining bots finish in the same transaction so players see swapped tiles immediately.
+        const phase = room.state.phase
+        const allHumansActed = ['exchange3', 'select_suit'].includes(phase) &&
+          !room.seats.some(seat => !seat.isBot && legalActions(room.state, seat.uid).length > 0)
+        if (allHumansActed) {
+          let bot = nextBot(room)
+          while (bot && room.state.phase === phase) {
+            room.state = applyAction(room.state, bot.uid, bot.action, now()).state
+            changed = true
+            bot = nextBot(room)
+          }
+          room.botDueAt = null
+        } else if (!operationChanged && Number.isFinite(room.botDueAt) && now() >= room.botDueAt) {
           const bot = nextBot(room)
           if (bot) { room.state = applyAction(room.state, bot.uid, bot.action, now()).state; changed = true }
           room.botDueAt = null
         }
       }
-      const beforeOperationVersion = room.state?.version
-      let error
-      try { await operation(room, tx) } catch (caught) { if (!caught.code) throw caught; error = caught }
       if (room.state?.paused) {
         room.botDueAt = null
-      } else if (room.state && (!room.botDueAt || room.state.version !== beforeOperationVersion)) {
+      } else if (room.state && (!room.botDueAt || operationChanged)) {
         room.botDueAt = hasPendingBot(room) ? now() + BOT_DELAY_MS : null
       }
       if (!error || changed) await save(tx, room, previousSequence)

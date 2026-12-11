@@ -7,13 +7,19 @@ function validResult(result) {
     result.userInfo?._id === result.uid
 }
 
+const defaultGetStorage = key => uni.getStorageSync(key)
+const defaultSetStorage = (key, value) => uni.setStorageSync(key, value)
+const defaultRemoveStorage = key => uni.removeStorageSync(key)
+const defaultSetUserInfo = userInfo => uni.setStorageSync('uni-id-pages-userInfo', userInfo)
+const defaultEmit = event => uni.$emit(event)
+
 export function createInviteSession({
   authCloud,
-  getStorage = key => uni.getStorageSync(key),
-  setStorage = (key, value) => uni.setStorageSync(key, value),
-  removeStorage = key => uni.removeStorageSync(key),
-  setUserInfo = userInfo => uni.setStorageSync('uni-id-pages-userInfo', userInfo),
-  emit = event => uni.$emit(event),
+  getStorage = defaultGetStorage,
+  setStorage = defaultSetStorage,
+  removeStorage = defaultRemoveStorage,
+  setUserInfo = defaultSetUserInfo,
+  emit = defaultEmit,
   logoutUniId = async () => {},
 } = {}) {
   const cloud = () => authCloud || uniCloud.importObject('mahjong-auth')

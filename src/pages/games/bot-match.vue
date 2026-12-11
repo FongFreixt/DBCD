@@ -1,8 +1,8 @@
 <template>
   <MahjongLandscapeTable :view="tableView" :events="events" :legal-actions="legal" @action="act">
-    <template #tools><button @click="leave">返回</button><button @click="confirmRestart">重新开局</button><button :disabled="aiBusy" @click="askAi">{{ aiBusy ? '分析中' : 'AI 建议' }}</button></template>
+    <template #tools><button @click="leave">返回</button><button @click="confirmRestart">重开</button><button class="ai-tool" :disabled="aiBusy" @click="askAi">{{ aiBusy ? '分析中…' : 'AI 建议' }}</button></template>
     <template #actions><button v-if="game?.phase === 'finished'" @click="newMatch">再开一局</button></template>
-    <template #status><text class="practice-status" role="status">{{ aiMessage || (game?.phase === 'finished' ? '本局结束，人机战绩已保存' : '本地练习 · 点击手牌打出') }}</text></template>
+    <template #status><view class="status-bar"><text class="practice-status" :class="{ highlight: Boolean(aiMessage) }" role="status">{{ aiMessage || (game?.phase === 'finished' ? '本局结束，人机战绩已保存' : '本地练习 · 轻点选牌，再点打出') }}</text></view></template>
   </MahjongLandscapeTable>
 </template>
 
@@ -111,6 +111,9 @@ onUnload(stop)
 </script>
 
 <style scoped>
-button { margin: 0; min-width: 44px; min-height: 44px; line-height: 44px; padding: 0 10px; font-size: 13px; color: #124B39; background: #F5EBD5; }
-.practice-status { display: block; text-align: center; font-size: 11px; min-height: 15px; }
+.status-bar { display: flex; justify-content: center; margin-top: 2px; }
+button { margin: 0; min-width: 44px; min-height: 32px; height: 32px; line-height: 1; padding: 0 10px; font-size: 11px; border-radius: 999px; border: 1px solid rgba(231, 184, 107, .3); background: rgba(11, 47, 35, .82); color: #F5EBD5; font-weight: 700; }
+.ai-tool { background: linear-gradient(155deg, rgba(240, 200, 118, .25), rgba(201, 148, 63, .22)); border-color: rgba(242, 203, 122, .72); color: #FCE2A8; }
+.practice-status { display: inline-block; max-width: 88%; padding: 1px 10px; border-radius: 999px; text-align: center; font-size: 11px; line-height: 1.45; color: rgba(245, 235, 213, .85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.practice-status.highlight { padding: 3px 12px; background: rgba(11, 46, 34, .92); border: 1px solid rgba(231, 184, 107, .65); color: #FCE1A6; font-size: 12px; font-weight: 700; }
 </style>

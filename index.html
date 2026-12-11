@@ -4,8 +4,181 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>川麻牌桌</title>
+    <style>
+      #boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        overflow: hidden;
+        background: #0a2e22;
+        color: #fff9eb;
+        font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', -apple-system, sans-serif;
+        transition: opacity 0.42s cubic-bezier(0.16, 1, 0.3, 1), transform 0.42s cubic-bezier(0.16, 1, 0.3, 1), filter 0.42s ease;
+      }
+      #boot-splash.boot-leaving {
+        opacity: 0;
+        transform: scale(1.035);
+        filter: blur(4px);
+        pointer-events: none;
+      }
+      #boot-splash .boot-poster {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center;
+        animation: bootZoom 2.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+      #boot-splash .boot-veil {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(180deg, rgba(7, 32, 23, 0.78) 0%, rgba(7, 32, 23, 0.1) 34%, rgba(7, 32, 23, 0.16) 62%, rgba(7, 30, 21, 0.94) 100%);
+        pointer-events: none;
+      }
+      #boot-splash .boot-top {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding-top: calc(56px + env(safe-area-inset-top));
+        text-align: center;
+        animation: bootEnter 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+      #boot-splash .boot-seal {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 46px;
+        height: 46px;
+        border-radius: 14px 14px 14px 4px;
+        border: 1px solid rgba(244, 213, 145, 0.58);
+        background: rgba(16, 68, 49, 0.86);
+        color: #f6d896;
+        font-size: 22px;
+        font-weight: 900;
+        box-shadow: 0 8px 20px rgba(4, 20, 14, 0.45);
+      }
+      #boot-splash .boot-title {
+        margin: 14px 0 0;
+        font-size: 30px;
+        font-weight: 900;
+        letter-spacing: 3px;
+        text-shadow: 0 3px 14px rgba(4, 20, 14, 0.65);
+      }
+      #boot-splash .boot-slogan {
+        margin: 8px 0 0;
+        color: #f2ce84;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 1.8px;
+        text-shadow: 0 2px 8px rgba(4, 20, 14, 0.6);
+      }
+      #boot-splash .boot-bottom {
+        position: relative;
+        z-index: 2;
+        width: 100%;
+        max-width: 440px;
+        margin: 0 auto;
+        box-sizing: border-box;
+        padding: 0 28px calc(36px + env(safe-area-inset-bottom));
+      }
+      #boot-splash .boot-track {
+        width: 100%;
+        height: 4px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: rgba(255, 248, 232, 0.18);
+      }
+      #boot-splash .boot-fill {
+        width: 100%;
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #91a96e, #f3ce80, #fff3d1);
+        transform-origin: left center;
+        animation: bootLoad 1.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      #boot-splash .boot-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-top: 12px;
+        font-size: 12px;
+      }
+      #boot-splash .boot-status {
+        color: rgba(245, 235, 213, 0.88);
+        font-weight: 600;
+        letter-spacing: 0.5px;
+      }
+      #boot-splash .boot-skip {
+        padding: 5px 12px;
+        border-radius: 999px;
+        border: 1px solid rgba(244, 213, 145, 0.45);
+        background: rgba(11, 46, 34, 0.68);
+        color: #f5d692;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      @keyframes bootZoom { from { transform: scale(1.07); } to { transform: scale(1); } }
+      @keyframes bootEnter { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+      @keyframes bootLoad { from { transform: scaleX(0.06); } to { transform: scaleX(1); } }
+      @media (prefers-reduced-motion: reduce) {
+        #boot-splash .boot-poster, #boot-splash .boot-top, #boot-splash .boot-fill { animation: none; }
+        #boot-splash { transition: opacity 0.15s ease; }
+      }
+    </style>
   </head>
   <body>
+    <div id="boot-splash" role="status" aria-label="正在加载川麻牌桌">
+      <img class="boot-poster" src="./static/brand/splash-poster-portrait.jpg" alt="" />
+      <div class="boot-veil" aria-hidden="true"></div>
+      <div class="boot-top">
+        <div class="boot-seal">川</div>
+        <h1 class="boot-title">川麻一战到底</h1>
+        <p class="boot-slogan">牌在手里，局在眼前 · 血战到底</p>
+      </div>
+      <div class="boot-bottom">
+        <div class="boot-track"><div class="boot-fill"></div></div>
+        <div class="boot-foot">
+          <span class="boot-status">正在铺开山城牌桌…</span>
+          <button type="button" class="boot-skip" id="boot-skip-btn">跳过 ›</button>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var el = document.getElementById('boot-splash');
+        if (!el) return;
+        window.__mahjongSplashDone = true;
+        var seen = false;
+        try { seen = sessionStorage.getItem('mahjong_splash_seen') === '1'; } catch (e) {}
+        var started = Date.now();
+        var dismissed = false;
+        function removeNow() {
+          if (dismissed) return;
+          dismissed = true;
+          try { sessionStorage.setItem('mahjong_splash_seen', '1'); } catch (e) {}
+          el.classList.add('boot-leaving');
+          setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 440);
+        }
+        if (seen) {
+          if (el.parentNode) el.parentNode.removeChild(el);
+          return;
+        }
+        el.addEventListener('click', removeNow);
+        window.__mahjongAppReady = function () {
+          var elapsed = Date.now() - started;
+          var hold = Math.max(0, 1450 - elapsed);
+          setTimeout(removeNow, hold);
+        };
+        setTimeout(removeNow, 4200);
+      })();
+    </script>
     <div id="app"></div>
     <script type="module" src="/src/main.js"></script>
   </body>

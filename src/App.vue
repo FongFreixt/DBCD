@@ -73,23 +73,32 @@ export default {
   --mahjong-ivory: #FFFCF5;
   --mahjong-ink: #23372D;
   --mahjong-cinnabar: #B94D42;
+  --mahjong-gold: #E7B86B;
   --mahjong-bg: var(--mahjong-mist);
   --mahjong-primary: var(--mahjong-felt);
   --mahjong-primary-dark: #124632;
   --mahjong-surface: var(--mahjong-ivory);
   --mahjong-text: var(--mahjong-ink);
-  --mahjong-muted: #66786C;
+  --mahjong-muted: #5C6F63;
   --mahjong-line: #D8E2D7;
   --mahjong-soft: #E5EEE2;
   --mahjong-danger: var(--mahjong-cinnabar);
-  --mahjong-shadow: 0 10rpx 26rpx rgba(27, 62, 45, 0.07);
+  --mahjong-shadow: 0 10rpx 26rpx rgba(27, 62, 45, 0.08);
+  --mahjong-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+::selection {
+  background: rgba(25, 93, 67, 0.18);
+  color: var(--mahjong-ink);
 }
 
 page {
   min-height: 100%;
   background: var(--mahjong-bg);
   color: var(--mahjong-text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  caret-color: var(--mahjong-felt);
+  font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
 .app-shell {
@@ -97,6 +106,8 @@ page {
 }
 
 button {
+  position: relative;
+  overflow: hidden;
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -110,12 +121,49 @@ button {
   font-size: 28rpx;
   line-height: 1.35;
   text-align: center;
+  transition: transform 0.14s var(--mahjong-ease), background 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease, opacity 0.18s ease;
 }
 
 button::after { border: 0; }
-button[type="primary"] { color: #fff; background: var(--mahjong-primary); border-color: var(--mahjong-primary); }
-button[disabled] { color: #9aa69e; background: #e7ece7; border-color: #e7ece7; }
-input { color: var(--mahjong-text); }
+button:active:not([disabled]) { transform: scale(0.975); }
+button[type="primary"] {
+  color: #fff;
+  background: linear-gradient(155deg, #217353, var(--mahjong-primary));
+  border-color: var(--mahjong-primary);
+  box-shadow: 0 8rpx 20rpx rgba(25, 93, 67, 0.22);
+}
+button[type="primary"]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 28%, rgba(255, 250, 232, 0.28) 50%, transparent 72%);
+  transform: translateX(-135%);
+  transition: transform 0.55s var(--mahjong-ease);
+  pointer-events: none;
+}
+button[type="primary"]:hover:not([disabled])::before,
+button[type="primary"]:active:not([disabled])::before {
+  transform: translateX(135%);
+}
+button[disabled] { color: #96A39B; background: #E7ECE7; border-color: #E7ECE7; box-shadow: none; }
+input {
+  color: var(--mahjong-text);
+  caret-color: var(--mahjong-felt);
+  transition: border-color 0.18s ease, box-shadow 0.2s ease, background 0.18s ease;
+}
+input:focus {
+  border-color: var(--mahjong-felt);
+  background: #FFFFFF;
+  box-shadow: 0 0 0 4rpx rgba(25, 93, 67, 0.12);
+}
 
-button[type="primary"]:active { background: var(--mahjong-primary-dark); }
+button[type="primary"]:active:not([disabled]) {
+  background: var(--mahjong-primary-dark);
+  box-shadow: 0 4rpx 12rpx rgba(18, 70, 50, 0.24);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button, button[type="primary"]::before, input { transition: none; }
+  button:active:not([disabled]) { transform: none; }
+}
 </style>

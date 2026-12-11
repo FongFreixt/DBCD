@@ -6,12 +6,15 @@ function authError(result) {
   return Object.assign(new Error(result?.errMsg || '登录暂不可用，请稍后重试'), { code: result?.errCode || result?.code || 'ACCOUNT_AUTH_FAILED' })
 }
 
+const defaultSetStorage = (key, value) => uni.setStorageSync(key, value)
+const defaultEmit = event => uni.$emit(event)
+
 export function createPasswordAuth({
   uniId,
   authCloud,
-  setStorage = (key, value) => uni.setStorageSync(key, value),
+  setStorage = defaultSetStorage,
   setUserInfo = (value, options) => mutations.setUserInfo(value, options),
-  emit = event => uni.$emit(event),
+  emit = defaultEmit,
   clear = () => clearAuthSession(),
   markAuthenticated = () => getInviteSession().markAuthenticated(),
 } = {}) {

@@ -5,16 +5,20 @@ function failure(message, code = 'INVITE_LOGIN_FAILED') {
   return Object.assign(new Error(message || '邀请码登录失败，请稍后重试'), { code })
 }
 
+const defaultEmit = event => uni.$emit(event)
+const defaultSetStorage = (key, value) => uni.setStorageSync(key, value)
+const defaultRedirect = url => uni.redirectTo({
+  url,
+  fail: () => uni.switchTab({ url })
+})
+
 export function createInviteAuth({
   cloudObject,
   setUserInfo = (userInfo, options) => mutations.setUserInfo(userInfo, options),
-  emit = event => uni.$emit(event),
-  setStorage = (key, value) => uni.setStorageSync(key, value),
+  emit = defaultEmit,
+  setStorage = defaultSetStorage,
   markAuthenticated = () => getInviteSession().markAuthenticated(),
-  redirect = url => uni.redirectTo({
-    url,
-    fail: () => uni.switchTab({ url })
-  }),
+  redirect = defaultRedirect,
 } = {}) {
   const authCloud = cloudObject || uniCloud.importObject('mahjong-auth')
   return {

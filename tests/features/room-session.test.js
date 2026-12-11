@@ -5,7 +5,7 @@ import { createRoomSession } from '../../src/features/rooms/room-session.js'
 const code = 'ABCD2345'
 const event = sequence => ({ sequence, type: 'discard', actorUid: 'a', at: 1000, tile: '3s' })
 const view = (version = 1, events = []) => ({ code, status: 'playing', version,
-  lastEventSequence: events.at(-1)?.sequence || 0, events, serverNow: 50000, deadlineAt: 60000,
+  lastEventSequence: events.at(-1)?.sequence || 0, events, serverNow: 50000, deadlineAt: 65000,
   players: [{ uid: 'a', hand: ['3s'] }, { uid: 'b', handCount: 13 }], legalActions: [] })
 const failure = code => Object.assign(new Error(code), { code })
 function setup(overrides = {}, storage = new Map()) {
@@ -295,16 +295,36 @@ describe('room sessions', () => {
     expect([...h.storage.values()]).toEqual([{ roomCode: code, lastSequence: 1, updatedAt: 1000 }])
     expect(h.api.submit).not.toHaveBeenCalled()
   })
-  it('derives a capped ten-second countdown from server time without submitting timeouts', async () => {
+  it('derives a capped fifteen-second countdown from server time without submitting timeouts', async () => {
     const h = setup()
     await h.session.connect(code)
-    expect(h.session.state.countdown).toBe(10)
+    expect(h.session.state.countdown).toBe(15)
     h.advance(3200)
-    expect(h.session.state.countdown).toBe(7)
-    h.advance(10000)
+    expect(h.session.state.countdown).toBe(12)
+    h.advance(15000)
     expect(h.session.state.countdown).toBe(0)
     expect(h.api.submit).not.toHaveBeenCalled()
   })
+  it('automatically retries simultaneous exchange3 after a version conflict when still legal', async () => {
+    const initial = { code, status: 'playing', phase: 'exchange3', version: 0, serverNow: 1000, deadlineAt: 31000,
+      players: [{ uid: 'a', hand: ['1w', '2w', '3w'] }], legalActions: [{ type: 'exchange3' }], events: [] }
+    const refreshed = { ...initial, version: 1, exchangeProgress: 1 }
+    const completed = { ...initial, version: 4, phase: 'select_suit', exchangeReceivedTiles: ['4t', '5t', '6t'],
+      legalActions: [{ type: 'select_suit', suit: 'w' }], events: [{ sequence: 4, type: 'exchange_complete', at: 2000 }] }
+    const h = setup({
+      snapshot: vi.fn().mockResolvedValueOnce(initial).mockResolvedValueOnce(refreshed),
+      submit: vi.fn().mockRejectedValueOnce(failure('VERSION_CONFLICT')).mockResolvedValueOnce(completed),
+    })
+    await h.session.connect(code)
+    const result = await h.session.submit({ type: 'exchange3', tiles: ['1w', '2w', '3w'] })
+    expect(result.phase).toBe('select_suit')
+    expect(h.api.submit).toHaveBeenCalledTimes(2)
+    expect(h.api.submit.mock.calls[0][0].expectedVersion).toBe(0)
+    expect(h.api.submit.mock.calls[1][0].expectedVersion).toBe(1)
+    expect(h.api.submit.mock.calls[1][0].actionId).not.toBe(h.api.submit.mock.calls[0][0].actionId)
+    expect(h.session.state.pendingAction).toBeNull()
+  })
+
   it('freezes displayed countdown while the match is paused by the host', async () => {
     const h = setup({ snapshot: vi.fn(async () => ({ code, status: 'playing', phase: 'discard', version: 2,
       paused: true, pausedRemainingMs: 6400, deadlineAt: null, serverNow: 50000,

@@ -2,7 +2,8 @@
   <view class="floating-nav" role="navigation" aria-label="主导航">
     <view class="brand" aria-hidden="true"><text>川</text></view>
     <view class="divider" aria-hidden="true" />
-    <view class="nav-links">
+    <view class="nav-links" :style="{ '--active-index': activeIndex }">
+      <view class="nav-indicator" aria-hidden="true" />
       <button v-for="item in items" :key="item.path" class="nav-link" :class="{ active: active === item.path }"
         :aria-label="item.label" :aria-current="active === item.path ? 'page' : undefined" @click="open(item.path)">
         <image class="nav-icon" :src="active === item.path ? item.selectedIcon : item.icon" mode="aspectFit" alt="" aria-hidden="true" />
@@ -13,6 +14,7 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
 const props = defineProps({ active: { type: String, required: true } })
 
 const items = [
@@ -22,6 +24,7 @@ const items = [
   { path: 'pages/profile/index', label: '我的', icon: '/static/tabbar/profile.png', selectedIcon: '/static/tabbar/profile-selected.png' },
 ]
 
+const activeIndex = computed(() => Math.max(0, items.findIndex(item => item.path === props.active)))
 function open(path) { if (path !== props.active) uni.switchTab({ url: `/${path}` }) }
 </script>
 
@@ -38,26 +41,78 @@ function open(path) { if (path !== props.active) uni.switchTab({ url: `/${path}`
   width: calc(100vw - 28px);
   max-width: 480px;
   padding: 6px;
-  border: 1px solid rgba(255, 255, 255, .82);
+  border: 1px solid rgba(255, 255, 255, .86);
   border-radius: 999px;
-  background: rgba(255, 252, 245, .94);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
-  box-shadow: 0 12px 34px rgba(22, 62, 44, .18), 0 2px 8px rgba(22, 62, 44, .08);
+  background: rgba(255, 252, 245, .92);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  backdrop-filter: blur(20px) saturate(1.2);
+  box-shadow: 0 14px 36px rgba(18, 56, 39, .18), 0 2px 8px rgba(18, 56, 39, .08);
   transform: translateX(-50%);
 }
-.brand { display: flex; flex: none; align-items: center; justify-content: center; width: 31px; height: 31px; margin-left: 4px; color: #F4D591; background: #195D43; border-radius: 50%; font-size: 16px; font-weight: 900; }
-.divider { flex: none; width: 1px; height: 26px; margin: 0 3px; background: #D6E1D3; }
-.nav-links { display: flex; flex: 1; min-width: 0; align-items: center; gap: 6px; }
-.nav-link { min-height: 0; margin: 0; padding: 0; border: 0; line-height: 1; }
-.nav-link { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 56px; color: #52685A; background: transparent; border-radius: 28px; transition: background .18s ease, transform .18s ease, box-shadow .18s ease; }
-.nav-link:hover { background: rgba(25, 93, 67, .09); }
-.nav-link:active { background: rgba(25, 93, 67, .16); }
-.nav-link.active { color: #fff; background: linear-gradient(160deg, #328360, #195D43); box-shadow: 0 5px 12px rgba(25, 93, 67, .2), inset 0 1px rgba(255, 244, 211, .28); transform: translateY(-4px); }
-.nav-link.active:active { background: #195D43; }
-.nav-icon { display: block; width: 27px; height: 27px; }
+.brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-left: 4px;
+  color: #F4D591;
+  background: linear-gradient(155deg, #217353, #134A35);
+  border-radius: 50%;
+  font-size: 16px;
+  font-weight: 900;
+  box-shadow: inset 0 1px 0 rgba(255, 244, 211, .28);
+}
+.divider { flex: none; width: 1px; height: 24px; margin: 0 3px; background: #D6E1D3; }
+.nav-links { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); flex: 1; min-width: 0; align-items: center; }
+.nav-indicator {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: calc(25% - 4px);
+  border-radius: 28px;
+  background: linear-gradient(155deg, #2D815E, #16523B);
+  box-shadow: 0 6px 14px rgba(22, 82, 59, .26), inset 0 1px 0 rgba(255, 244, 211, .32);
+  transform: translateX(calc(var(--active-index, 0) * (100% + 4px)));
+  transition: transform .32s cubic-bezier(.16, 1, .3, 1);
+  pointer-events: none;
+  z-index: 0;
+}
+.nav-link {
+  position: relative;
+  z-index: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  line-height: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 54px;
+  color: #52685A;
+  background: transparent;
+  border-radius: 28px;
+  box-shadow: none;
+  transition: color .2s ease, transform .18s cubic-bezier(.16, 1, .3, 1);
+}
+.nav-link:hover:not(.active) { color: #195D43; }
+.nav-link:active { transform: scale(.94); }
+.nav-link.active { color: #FFFFFF; }
+.nav-link.active .nav-icon { animation: nav-icon-pop .34s cubic-bezier(.16, 1, .3, 1) both; }
+.nav-icon { display: block; width: 26px; height: 26px; }
 .nav-label { display: block; font-size: 12px; font-weight: 700; line-height: 1.1; }
 .nav-link:focus-visible { outline: 2px solid #DDAE5F; outline-offset: 2px; }
+
+@keyframes nav-icon-pop {
+  0% { transform: scale(.86) translateY(2px); }
+  60% { transform: scale(1.08) translateY(-2px); }
+  100% { transform: scale(1) translateY(0); }
+}
 @media (max-width: 390px) {
   .floating-nav { gap: 3px; }
   .brand, .floating-nav > .divider { display: none; }
@@ -65,5 +120,8 @@ function open(path) { if (path !== props.active) uni.switchTab({ url: `/${path}`
 @media (max-width: 330px) {
   .nav-label { font-size: 11px; }
 }
-@media (prefers-reduced-motion: reduce) { .nav-link { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .nav-indicator, .nav-link { transition: none; }
+  .nav-link.active .nav-icon { animation: none; }
+}
 </style>

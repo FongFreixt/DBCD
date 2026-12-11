@@ -6,8 +6,11 @@ export function hasValidToken(token, tokenExpired, now = Date.now) {
     Number.isFinite(Number(tokenExpired)) && Number(tokenExpired) > Number(timestamp)
 }
 
+const defaultGetStorage = key => uni.getStorageSync(key)
+const defaultRemoveStorage = key => uni.removeStorageSync(key)
+
 export function getAuthSession({
-  getStorage = key => uni.getStorageSync(key),
+  getStorage = defaultGetStorage,
   getCurrentUserInfo = () => typeof uniCloud !== 'undefined' && typeof uniCloud.getCurrentUserInfo === 'function'
     ? uniCloud.getCurrentUserInfo() : null,
   now = Date.now,
@@ -26,7 +29,7 @@ export function getAuthSession({
   return { authenticated, uid, userInfo }
 }
 
-export function clearAuthSession({ removeStorage = key => uni.removeStorageSync(key), emit,
+export function clearAuthSession({ removeStorage = defaultRemoveStorage, emit,
   preserveInviteCredential = false } = {}) {
   const keys = ['uni_id_token', 'uni_id_token_expired', 'uni-id-pages-userInfo', 'mahjong-current-game', 'mahjong-current-room']
   if (!preserveInviteCredential) keys.push('mahjong_invite_device_credential', 'mahjong_invite_device_uid')

@@ -19,10 +19,12 @@ export function createSubtitleAudio() {
   return { available: false, status: '四川方言录音待配置 · 字幕模式', stop() {} }
 }
 
-export function createAnnouncer({ audio = createSubtitleAudio(), storage = {
-  get: key => globalThis.uni?.getStorageSync(key),
-  set: (key, value) => globalThis.uni?.setStorageSync(key, value),
-} } = {}) {
+const defaultStorage = () => ({
+  get: key => { try { return uni.getStorageSync(key) } catch { return undefined } },
+  set: (key, value) => { try { uni.setStorageSync(key, value) } catch {} },
+})
+
+export function createAnnouncer({ audio = createSubtitleAudio(), storage = defaultStorage() } = {}) {
   let muted = false
   try { muted = storage.get(MUTE_KEY) === true } catch { /* Storage is optional. */ }
   const state = reactive({ muted, caption: '', audioStatus: audio.status || '', pending: 0 })

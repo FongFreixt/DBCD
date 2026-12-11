@@ -13,20 +13,28 @@ const rejectedActions = new Set(['VERSION_CONFLICT', 'INVALID_ACTION', 'NOT_YOUR
   'ROOM_NOT_STARTED', 'ROOM_NOT_FOUND', 'NOT_IN_ROOM', 'INVALID_ROOM_CODE',
   'INVALID_ACTION_ID', 'ACTION_LIMIT_REACHED', 'UNKNOWN_PLAYER'])
 
+const defaultStorage = () => ({
+  get: key => uni.getStorageSync(key),
+  set: (key, value) => uni.setStorageSync(key, value),
+})
+const defaultOnAuthRequired = () => {
+  try { uni.navigateTo({ url: '/pages/account/login' }) } catch {}
+}
+
 // Storage is deliberately limited to a resumable public cursor, never a snapshot.
 export function createRoomSession({ api = getRoomApi(),
-  storage = { get: key => uni.getStorageSync(key), set: (key, value) => uni.setStorageSync(key, value) },
+  storage = defaultStorage(),
   clock = Date.now, scheduler = {
     setTimeout: (callback, delay) => globalThis.setTimeout(callback, delay),
     clearTimeout: timerId => globalThis.clearTimeout(timerId),
   },
-  onAuthRequired = () => { if (typeof uni !== 'undefined') uni.navigateTo({ url: '/pages/account/login' }) },
+  onAuthRequired = defaultOnAuthRequired,
 } = {}) {
   const saved = storage.get(STORAGE_KEY)
   const state = { roomCode: saved?.roomCode || '', lastSequence: saved?.lastSequence || 0,
     status: 'stopped', snapshot: null, pendingAction: null, error: null,
     get countdown() {
-      const limit = state.snapshot?.phase === 'exchange3' ? 30 : state.snapshot?.phase === 'select_suit' ? 20 : 10
+      const limit = state.snapshot?.phase === 'exchange3' ? 30 : state.snapshot?.phase === 'select_suit' ? 20 : 15
       if (state.snapshot?.paused) {
         const remaining = state.snapshot.pausedRemainingMs
         return Number.isFinite(remaining) ? Math.max(0, Math.min(limit, Math.ceil(remaining / 1000))) : 0
@@ -81,7 +89,7 @@ export function createRoomSession({ api = getRoomApi(),
     if (!active(token)) return
     const room = state.snapshot
     const interval = room?.status === 'lobby' ? 8000 : room?.status === 'finished' ? 15000
-      : room?.phase === 'claim' ? 1000 : 2000
+      : ['claim', 'exchange3', 'select_suit'].includes(room?.phase) ? 1000 : 2000
     const delay = failures ? Math.min(60000, 2000 * 2 ** Math.min(failures, 5)) : interval
     timer = scheduler.setTimeout(async () => {
       timer = null
@@ -136,32 +144,57 @@ export function createRoomSession({ api = getRoomApi(),
     if (sending) return sending
     if (!active(generation) || !state.snapshot) return Promise.reject(sessionError('SESSION_STOPPED'))
     const token = generation
+    const isSimultaneous = ['exchange3', 'select_suit'].includes(action?.type)
+    const stillLegal = candidate => state.snapshot?.phase === candidate?.type &&
+      Array.isArray(state.snapshot?.legalActions) &&
+      state.snapshot.legalActions.some(item => item.type === candidate.type &&
+        (candidate.type === 'exchange3' || item.suit === candidate.suit))
     // Retries reuse the action id/version after transport failures to avoid double play.
     state.pendingAction ||= { roomCode: state.roomCode, sinceSequence: state.lastSequence,
       actionId: `${instanceId}_${++serial}`, expectedVersion: state.snapshot.version,
       action: JSON.parse(JSON.stringify(action)) }
-    const input = state.pendingAction
+    let input = state.pendingAction
     sending = (async () => {
       try {
-        const snapshot = await api.submit(input)
-        if (active(token)) { accept(snapshot); state.pendingAction = null }
-        return snapshot
-      } catch (error) {
-        if (!active(token)) throw error
-        if (rejectedActions.has(error.code)) {
-          try { await refresh(token) }
-          finally {
-            // A failed refresh cannot make the known rejection uncertain again.
-            if (token === generation && state.pendingAction === input) state.pendingAction = null
-          }
-        } else if (error.code === 'DUPLICATE_ACTION') {
-          const snapshot = await refresh(token)
-          if (active(token)) {
-            state.pendingAction = null
+        for (let attempt = 0; attempt < 4; attempt++) {
+          try {
+            const snapshot = await api.submit(input)
+            if (active(token)) { accept(snapshot); state.pendingAction = null }
             return snapshot
+          } catch (error) {
+            if (!active(token)) throw error
+            if (error.code === 'VERSION_CONFLICT' && isSimultaneous && attempt < 3) {
+              try { await refresh(token) } catch {
+                if (token === generation && state.pendingAction === input) state.pendingAction = null
+                throw error
+              }
+              if (!active(token)) throw error
+              if (stillLegal(input.action)) {
+                input = { roomCode: state.roomCode, sinceSequence: state.lastSequence,
+                  actionId: `${instanceId}_${++serial}`, expectedVersion: state.snapshot.version,
+                  action: input.action }
+                state.pendingAction = input
+                continue
+              }
+              if (token === generation && state.pendingAction === input) state.pendingAction = null
+              throw error
+            }
+            if (rejectedActions.has(error.code)) {
+              try { await refresh(token) }
+              finally {
+                // A failed refresh cannot make the known rejection uncertain again.
+                if (token === generation && state.pendingAction === input) state.pendingAction = null
+              }
+            } else if (error.code === 'DUPLICATE_ACTION') {
+              const snapshot = await refresh(token)
+              if (active(token)) {
+                state.pendingAction = null
+                return snapshot
+              }
+            } else failed(error)
+            throw error
           }
-        } else failed(error)
-        throw error
+        }
       } finally {
         if (token === generation) { sending = null; if (active(token)) schedule(token) }
       }

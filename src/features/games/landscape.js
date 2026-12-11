@@ -2,11 +2,25 @@ export function relativeSeat(seat, viewer = 0) {
   return ['bottom', 'right', 'top', 'left'][((seat - viewer) % 4 + 4) % 4]
 }
 
-/** HTML5+ App APIs are absent in H5; cleanup is safe to call on hide and unload. */
+/** HTML5+ App APIs lock native orientation; H5 browsers fall back to Web Screen Orientation API + CSS portrait rotation. */
 export function enterLandscape(runtime = globalThis.plus, environment = globalThis) {
   const screen = runtime?.screen
   const navigator = runtime?.navigator
-  if (!screen?.lockOrientation) return () => {}
+  if (!screen?.lockOrientation) {
+    const webOrientation = environment?.screen?.orientation
+    let locked = false
+    if (typeof webOrientation?.lock === 'function') {
+      try {
+        locked = true
+        Promise.resolve(webOrientation.lock('landscape')).catch(() => { locked = false })
+      } catch { locked = false }
+    }
+    return () => {
+      if (!locked) return
+      locked = false
+      try { webOrientation?.unlock?.() } catch { /* ignore unsupported unlock */ }
+    }
+  }
   let orientation = 'portrait-primary', fullscreen = false, changed = false, cleaned = false
   try {
     // App service contexts may not expose the DOM Screen object.

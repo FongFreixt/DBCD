@@ -222,44 +222,57 @@ onUnload(stop)
 </script>
 
 <style scoped>
-.lobby { box-sizing: border-box; min-height: 100vh; padding: 42rpx 28rpx calc(56rpx + env(safe-area-inset-bottom)); color: var(--mahjong-ink); background: linear-gradient(180deg, #F5F8EF 0, var(--mahjong-mist) 460rpx); font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; }
-.heading { display: block; color: var(--mahjong-felt); font-size: 48rpx; font-weight: 800; letter-spacing: 1rpx; }
+.lobby { box-sizing: border-box; min-height: 100vh; max-width: 960rpx; margin: 0 auto; padding: 42rpx 28rpx calc(56rpx + env(safe-area-inset-bottom)); color: var(--mahjong-ink); background: linear-gradient(180deg, #F5F8EF 0, var(--mahjong-mist) 460rpx); font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+.heading { display: block; color: var(--mahjong-felt); font-size: 48rpx; font-weight: 800; letter-spacing: -0.02em; }
 .hint { display: block; margin: 12rpx 0 28rpx; color: var(--mahjong-muted); font-size: 27rpx; line-height: 1.55; }
 .entry { display: flex; flex-direction: column; gap: 22rpx; margin: 28rpx 0; }
-.entry-block { padding: 30rpx; border: 1rpx solid var(--mahjong-line); border-radius: 26rpx; background: var(--mahjong-surface); box-shadow: var(--mahjong-shadow); }
+.entry-block { padding: 30rpx; border: 1rpx solid var(--mahjong-line); border-radius: 26rpx; background: var(--mahjong-surface); box-shadow: var(--mahjong-shadow); transition: border-color .22s ease, box-shadow .22s ease; }
 .create-block { border-color: #ABC9B2; background: linear-gradient(155deg, #FFFFFF, #F3F8EF); }
-.entry-block.highlighted { border-color: var(--mahjong-felt); box-shadow: 0 12rpx 28rpx rgba(25, 93, 67, .14); }
+.entry-block.highlighted { border-color: var(--mahjong-felt); box-shadow: 0 14rpx 32rpx rgba(25, 93, 67, .15); }
 .ticket-row { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
-.copy-code { flex: none; min-height: 68rpx; padding: 0 20rpx; border: 1rpx solid rgba(246, 215, 147, .55); border-radius: 999rpx; color: #F6D793; background: rgba(255, 255, 255, .12); font-size: 24rpx; font-weight: 700; }
+.copy-code { flex: none; min-height: 68rpx; padding: 0 22rpx; border: 1rpx solid rgba(246, 215, 147, .58); border-radius: 999rpx; color: #F6D793; background: rgba(255, 255, 255, .14); font-size: 24rpx; font-weight: 700; }
+.copy-code:active { background: rgba(246, 215, 147, .24); }
 .leave-room { color: var(--mahjong-danger); border-color: #E3C2BC; background: #FFF8F6; }
 .block-head { display: flex; align-items: flex-start; gap: 18rpx; }
-.block-number { display: flex; flex: none; align-items: center; justify-content: center; width: 64rpx; height: 64rpx; border-radius: 18rpx; color: #EECF8A; background: var(--mahjong-felt); font-size: 25rpx; font-weight: 900; }
+.block-number { display: flex; flex: none; align-items: center; justify-content: center; width: 64rpx; height: 64rpx; border-radius: 18rpx; color: #EECF8A; background: linear-gradient(155deg, #217353, var(--mahjong-felt)); font-size: 25rpx; font-weight: 900; }
 .block-title, .block-hint { display: block; }
 .block-title { color: var(--mahjong-felt); font-size: 31rpx; font-weight: 800; }
 .block-hint { margin-top: 6rpx; color: var(--mahjong-muted); font-size: 25rpx; line-height: 1.5; }
 .entry label { display: block; margin: 28rpx 0 18rpx; color: var(--mahjong-ink); font-size: 26rpx; font-weight: 700; }
-.entry input { box-sizing: border-box; height: 96rpx; margin-top: 12rpx; padding: 18rpx 22rpx; border: 1rpx solid #C9D9CC; border-radius: 16rpx; background: #F8FAF6; color: var(--mahjong-felt); font-size: 30rpx; }
+.entry input { box-sizing: border-box; height: 96rpx; margin-top: 12rpx; padding: 18rpx 22rpx; border: 1rpx solid #C9D9CC; border-radius: 16rpx; background: #F8FAF6; color: var(--mahjong-felt); font-size: 30rpx; font-variant-numeric: tabular-nums; }
 .entry button { width: 100%; min-height: 96rpx; margin: 0; font-size: 29rpx; font-weight: 800; }
-.room-ticket { position: relative; overflow: hidden; padding: 34rpx; border: 1rpx solid #37745A; border-radius: 28rpx; color: #fff; background: linear-gradient(135deg, #144D39, #21684D 72%, #397F58); box-shadow: 0 18rpx 36rpx rgba(20, 75, 49, .18); }
+.room-ticket { position: relative; overflow: hidden; padding: 34rpx; border: 1rpx solid rgba(231, 184, 107, .35); border-radius: 28rpx; color: #fff; background: linear-gradient(135deg, #124835, #1E6349 68%, #2E7854); box-shadow: 0 20rpx 40rpx rgba(16, 62, 42, .22); }
+.room-ticket::after {
+  content: '';
+  position: absolute;
+  inset: -40% -20%;
+  background: linear-gradient(115deg, transparent 36%, rgba(246, 215, 147, .22) 50%, transparent 64%);
+  transform: translateX(-85%);
+  animation: ticket-sheen 1.1s cubic-bezier(.16, 1, .3, 1) .15s both;
+  pointer-events: none;
+}
 .ticket-label, .ticket-rule, .room-code { display: block; position: relative; z-index: 1; }
 .ticket-label { color: #DDEBDD; font-size: 25rpx; }
-.room-code { margin: 14rpx 0; color: #F6D793; font-size: 54rpx; font-weight: 900; letter-spacing: 5rpx; font-variant-numeric: tabular-nums; }
+.room-code { margin: 14rpx 0; color: #F6D793; font-size: 54rpx; font-weight: 900; letter-spacing: 5rpx; font-variant-numeric: tabular-nums; text-shadow: 0 4rpx 12rpx rgba(0, 0, 0, .2); }
 .ticket-rule { color: #E8F1E5; font-size: 25rpx; }
 .seats { display: grid; grid-template-columns: 1fr 1fr; gap: 16rpx; margin: 28rpx 0; }
-.seat { display: flex; flex-direction: column; align-items: flex-start; gap: 10rpx; min-height: 166rpx; padding: 24rpx; border: 1rpx dashed #B4C7B5; border-radius: 22rpx; background: rgba(255, 252, 245, .82); overflow-wrap: anywhere; }
-.seat.occupied { border-style: solid; border-color: #A9C9AF; background: #E9F2E7; box-shadow: 0 8rpx 20rpx rgba(30, 82, 54, .06); }
+.seat { display: flex; flex-direction: column; align-items: flex-start; gap: 10rpx; min-height: 166rpx; padding: 24rpx; border: 1rpx dashed #B4C7B5; border-radius: 22rpx; background: rgba(255, 252, 245, .82); overflow-wrap: anywhere; transition: border-color .22s ease, background .22s ease, transform .22s cubic-bezier(.16, 1, .3, 1); }
+.seat.occupied { border-style: solid; border-color: #A2C7AA; background: linear-gradient(160deg, #F5FAF3, #E6F2E4); box-shadow: 0 8rpx 20rpx rgba(24, 72, 49, .08); animation: seat-settle .32s cubic-bezier(.16, 1, .3, 1) both; }
 .seat-title { display: inline-block; padding: 5rpx 13rpx; border-radius: 999rpx; color: var(--mahjong-felt); background: #DFEBDD; font-size: 24rpx; font-weight: 800; }
 .seat-name { color: var(--mahjong-ink); font-size: 30rpx; font-weight: 800; line-height: 1.25; }
 .seat-person { display: flex; align-items: center; gap: 12rpx; max-width: 100%; }
-.seat-avatar-fallback { display: flex; flex: none; align-items: center; justify-content: center; width: 66rpx; height: 66rpx; border-radius: 50%; color: #fff; background: var(--mahjong-felt); font-size: 28rpx; font-weight: 800; }
+.seat-avatar-fallback { display: flex; flex: none; align-items: center; justify-content: center; width: 66rpx; height: 66rpx; border-radius: 50%; color: #fff; background: linear-gradient(155deg, #217353, var(--mahjong-felt)); font-size: 28rpx; font-weight: 800; }
 .seat-state { color: var(--mahjong-muted); font-size: 25rpx; line-height: 1.4; }
-.bot-remove { width: 100%; min-height: 96rpx; margin: 8rpx 0 0; font-size: 25rpx; }
+.bot-remove { width: 100%; min-height: 76rpx; margin: 8rpx 0 0; font-size: 24rpx; }
 .room-actions { display: flex; flex-direction: column; gap: 14rpx; margin: 26rpx 0 18rpx; }
 .room-actions button { width: 100%; min-height: 96rpx; margin: 0; font-size: 29rpx; font-weight: 800; }
 button:focus-visible, input:focus-visible { outline: 3px solid #E7B86B; outline-offset: 3px; }
-.sync-status { display: block; width: fit-content; max-width: 100%; margin-top: 22rpx; padding: 9rpx 16rpx; border-radius: 999rpx; color: var(--mahjong-muted); background: #E3EAE0; font-size: 25rpx; line-height: 1.5; overflow-wrap: anywhere; }
+.sync-status { display: block; width: fit-content; max-width: 100%; margin-top: 22rpx; padding: 9rpx 18rpx; border-radius: 999rpx; color: var(--mahjong-muted); background: #E3EAE0; font-size: 25rpx; line-height: 1.5; overflow-wrap: anywhere; }
 .sync-status.connected { color: #15563D; background: #DCECDD; }
 .sync-status.disconnected { width: auto; border-radius: 16rpx; color: #9A3931; background: #FBEAE5; }
-.message { display: block; margin-top: 20rpx; color: var(--mahjong-danger); font-size: 26rpx; line-height: 1.5; }
+.message { display: block; margin-top: 20rpx; padding: 14rpx 18rpx; border-radius: 14rpx; background: #FDEEEC; border: 1rpx solid rgba(185, 77, 66, .28); color: var(--mahjong-danger); font-size: 26rpx; line-height: 1.5; }
+@keyframes ticket-sheen { from { transform: translateX(-85%); } to { transform: translateX(115%); } }
+@keyframes seat-settle { from { opacity: .65; transform: translateY(6rpx) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @media (max-width: 360px) { .room-code { font-size: 46rpx; letter-spacing: 3rpx; } }
+@media (prefers-reduced-motion: reduce) { .room-ticket::after, .seat.occupied { animation: none; } .seat, .entry-block { transition: none; } }
 </style>

@@ -107,21 +107,31 @@ async function uploadAvatar(selection) {
   } catch (error) { avatarMessage.value = error?.message || '上传失败，请稍后重试' }
   finally { uploadingAvatar.value = false }
 }
-const providerIndex = ref(0), aiModel = ref(''), aiEndpoint = ref(''), aiKeyInput = ref(''), aiMessage = ref('')
-function loadAi() {
+const providerIndex = ref(0), aiModel = ref(''), aiEndpoint = ref(''), aiKeyInput = ref(''), aiMessage = ref(''), aiLoaded = ref(false)
+function loadAi(force = false) {
+  if (aiLoaded.value && !force) return
   const config = getAiConfig()
   providerIndex.value = Math.max(0, AI_PROVIDERS.findIndex(item => item.id === config.provider))
   aiModel.value = config.model
   aiEndpoint.value = config.endpoint
+  aiLoaded.value = true
 }
 function changeProvider(event) {
   providerIndex.value = Number(event.detail.value)
   aiModel.value = AI_PROVIDERS[providerIndex.value].model
   aiEndpoint.value = AI_PROVIDERS[providerIndex.value].endpoint
+  aiMessage.value = ''
 }
 function saveAi() {
   try {
-    saveAiConfig({ provider: AI_PROVIDERS[providerIndex.value].id, model: aiModel.value, endpoint: aiEndpoint.value })
+    const selected = AI_PROVIDERS[providerIndex.value]
+    const saved = saveAiConfig({
+      provider: selected.id,
+      model: aiModel.value,
+      endpoint: selected.id === 'custom' ? aiEndpoint.value : selected.endpoint,
+    })
+    aiEndpoint.value = saved.endpoint
+    aiModel.value = saved.model
     if (aiKeyInput.value.trim()) { setAiKey(aiKeyInput.value); aiKeyInput.value = '' }
     aiMessage.value = aiKeyPresent.value ? '已就绪，可在对局中请求建议' : '设置已保存，请输入 API Key'
   } catch (error) { aiMessage.value = error.message }
@@ -154,25 +164,31 @@ onShow(() => { uni.hideTabBar({ animation: false }); refresh(); loadAi() })
 </script>
 
 <style scoped>
-.page { padding: 42rpx 28rpx 160rpx; }
+.page { max-width: 960rpx; margin: 0 auto; padding: 42rpx 28rpx 176rpx; }
 .page-intro { margin: 6rpx 0 26rpx; }
-.heading { display: block; color: var(--mahjong-text); font-size: 48rpx; font-weight: 800; }
+.heading { display: block; color: var(--mahjong-text); font-size: 48rpx; font-weight: 800; letter-spacing: -0.02em; }
 .intro-hint { margin: 8rpx 0 0; }
-.card { display: flex; flex-direction: column; gap: 18rpx; margin: 18rpx 0; padding: 26rpx; background: var(--mahjong-surface); border: 1rpx solid var(--mahjong-line); border-radius: 24rpx; box-shadow: var(--mahjong-shadow); }
+.card { display: flex; flex-direction: column; gap: 18rpx; margin: 18rpx 0; padding: 28rpx; background: var(--mahjong-surface); border: 1rpx solid var(--mahjong-line); border-radius: 26rpx; box-shadow: var(--mahjong-shadow); }
 .card-heading, .ai-heading { display: flex; align-items: center; gap: 16rpx; }
-.avatar-mark, .ai-mark { position: relative; display: flex; align-items: center; justify-content: center; flex: none; width: 76rpx; height: 76rpx; overflow: hidden; color: #fff; background: var(--mahjong-felt); border: 1rpx solid rgba(255,255,255,.22); border-radius: 24rpx; font-size: 32rpx; font-weight: 800; box-shadow: inset 0 0 0 5rpx rgba(255,255,255,.08); }
+.avatar-mark, .ai-mark { position: relative; display: flex; align-items: center; justify-content: center; flex: none; width: 76rpx; height: 76rpx; overflow: hidden; color: #fff; background: linear-gradient(155deg, #217353, var(--mahjong-felt)); border: 1rpx solid rgba(255, 255, 255, .22); border-radius: 24rpx; font-size: 32rpx; font-weight: 800; box-shadow: inset 0 0 0 5rpx rgba(255, 255, 255, .08); }
 .avatar-leaf, .ai-spark { position: absolute; top: 8rpx; right: 8rpx; width: 19rpx; height: 9rpx; background: var(--mahjong-bamboo); border-radius: 100% 0 100% 0; transform: rotate(-25deg); }
 .account-copy { flex: 1; }
-.account-subtitle { display: block; margin-top: 5rpx; color: var(--mahjong-muted); font-size: 21rpx; }
+.account-subtitle { display: block; margin-top: 5rpx; color: var(--mahjong-muted); font-size: 22rpx; }
 .name { display: block; color: var(--mahjong-ink); font-size: 30rpx; font-weight: 800; }
-.status-tag { padding: 8rpx 14rpx; color: var(--mahjong-primary-dark); background: var(--mahjong-soft); border-radius: 30rpx; font-size: 20rpx; }
+.status-tag { padding: 8rpx 16rpx; color: var(--mahjong-primary-dark); background: var(--mahjong-soft); border-radius: 999rpx; font-size: 21rpx; font-weight: 700; }
 .hint { color: var(--mahjong-muted); font-size: 24rpx; line-height: 1.6; }
 .card button { width: 100%; margin-top: 2rpx; }
-.ai-card { background: linear-gradient(145deg,var(--mahjong-ivory),#F0F5ED); }
+.ai-card { background: linear-gradient(145deg, var(--mahjong-ivory), #EEF4EB); }
 .ai-heading { margin-bottom: 2rpx; }
-.ai-mark { width: 62rpx; height: 62rpx; color: #fff; background: var(--mahjong-felt); border-radius: 18rpx; font-size: 21rpx; letter-spacing: 1rpx; }
+.ai-mark { width: 64rpx; height: 64rpx; color: #fff; background: linear-gradient(155deg, #217353, var(--mahjong-felt)); border-radius: 18rpx; font-size: 21rpx; letter-spacing: 1rpx; }
 .ai-spark { top: 7rpx; right: 7rpx; width: 14rpx; height: 7rpx; }
-.card-caption { display: block; margin-top: 5rpx; color: var(--mahjong-muted); font-size: 21rpx; }
-.field-label { color: var(--mahjong-ink); font-size: 22rpx; font-weight: 700; }.field { box-sizing: border-box; width: 100%; min-height: 76rpx; padding: 18rpx; border: 1rpx solid var(--mahjong-line); border-radius: 12rpx; background: #fff; font-size: 24rpx; }.picker-field { color: var(--mahjong-felt); }.ai-message { color: var(--mahjong-felt); font-size: 22rpx; }
+.card-caption { display: block; margin-top: 5rpx; color: var(--mahjong-muted); font-size: 22rpx; }
+.field-label { color: var(--mahjong-ink); font-size: 23rpx; font-weight: 700; }
+.field { box-sizing: border-box; width: 100%; min-height: 82rpx; padding: 18rpx 20rpx; border: 1rpx solid var(--mahjong-line); border-radius: 14rpx; background: #FFFFFF; font-size: 25rpx; transition: border-color .18s ease, box-shadow .18s ease; }
+.picker-field { color: var(--mahjong-felt); font-weight: 700; }
+.picker-field:active { background: var(--mahjong-soft); }
+.ai-message { padding: 12rpx 16rpx; border-radius: 12rpx; background: #E4EFE2; color: var(--mahjong-felt); font-size: 23rpx; font-weight: 700; line-height: 1.5; animation: status-pop .24s cubic-bezier(.16, 1, .3, 1) both; }
 .nickname-editor { display: flex; flex-direction: column; gap: 12rpx; }
+@keyframes status-pop { from { opacity: 0; transform: translateY(4rpx); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .ai-message { animation: none; } .field { transition: none; } }
 </style>

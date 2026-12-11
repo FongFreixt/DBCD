@@ -12,7 +12,7 @@ const sessionKey = ref('')
 export const aiKeyPresent = ref(false)
 
 export function setAiKey(value) {
-  sessionKey.value = String(value || '').trim()
+  sessionKey.value = String(value || '').trim().replace(/^["']|["']$/g, '').replace(/^Bearer\s+/i, '').trim()
   aiKeyPresent.value = Boolean(sessionKey.value)
 }
 
@@ -25,17 +25,26 @@ export function getAiConfig() {
   return { provider: provider.id, endpoint: saved.endpoint || provider.endpoint, model: saved.model || provider.model }
 }
 
+function parseChatCompletionsUrl(raw) {
+  const value = String(raw || '').trim()
+  if (!value || /\s/.test(value)) throw new Error('请输入完整的 HTTPS 接口地址')
+  const match = /^(https?):\/\/([^/?#]+)(\/[^?#]*)?(\?[^#]*)?(#.*)?$/i.exec(value)
+  if (!match) throw new Error('请输入完整的 HTTPS 接口地址')
+  const [, scheme, authority, pathname = '/', search = '', hash = ''] = match
+  if (scheme.toLowerCase() !== 'https' || authority.includes('@') || hash || !pathname.endsWith('/chat/completions')) {
+    throw new Error('接口地址须为 HTTPS chat/completions 地址')
+  }
+  return `https://${authority}${pathname}${search}`
+}
+
 export function saveAiConfig(input) {
   const provider = AI_PROVIDERS.find(item => item.id === input.provider)
   if (!provider) throw new Error('请选择 AI 服务商')
-  const endpoint = String(input.endpoint || provider.endpoint).trim()
+  const rawEndpoint = provider.id === 'custom' ? input.endpoint : provider.endpoint
+  const endpoint = parseChatCompletionsUrl(rawEndpoint)
   const model = String(input.model || provider.model).trim()
-  let url
-  try { url = new URL(endpoint) } catch { throw new Error('请输入完整的 HTTPS 接口地址') }
-  if (url.protocol !== 'https:' || url.username || url.password || url.hash ||
-    !url.pathname.endsWith('/chat/completions')) throw new Error('接口地址须为 HTTPS chat/completions 地址')
   if (!/^[\w./:-]{1,100}$/.test(model)) throw new Error('请输入有效模型名称')
-  const config = { provider: provider.id, endpoint: url.toString(), model }
+  const config = { provider: provider.id, endpoint, model }
   uni.setStorageSync(STORAGE_KEY, config)
   return config
 }
@@ -51,7 +60,9 @@ export function aiDiscardAvailability({ phase, legalActions = [], connected = tr
   return '还没轮到你出牌；轮到你时可获取 AI 建议'
 }
 
-export function requestAiRecommendation({ hand, missingSuit, legalTiles, visibleTiles = [], config = getAiConfig(), request = uni.request }) {
+const defaultRequest = options => uni.request(options)
+
+export function requestAiRecommendation({ hand, missingSuit, legalTiles, visibleTiles = [], config = getAiConfig(), request = defaultRequest }) {
   if (!sessionKey.value) return Promise.reject(new Error('请先在“我的”页面输入 API Key'))
   if (!Array.isArray(hand) || !Array.isArray(legalTiles) || !legalTiles.length) return Promise.reject(new Error('当前没有可打出的牌'))
   const legal = [...new Set(legalTiles)].filter(tile => hand.includes(tile))
@@ -67,7 +78,15 @@ export function requestAiRecommendation({ hand, missingSuit, legalTiles, visible
       ] },
       success(response) {
         if (response.statusCode < 200 || response.statusCode >= 300) {
-          reject(new Error(response.statusCode === 401 ? 'API Key 无效或已过期' : `AI 请求失败（${response.statusCode}）`)); return
+          let detail = ''
+          try {
+            const errBody = typeof response.data === 'string' ? JSON.parse(response.data) : response.data
+            const errCode = errBody?.error?.code || errBody?.code || ''
+            const errMsg = errBody?.error?.message || errBody?.message || ''
+            detail = [errCode, errMsg].filter(Boolean).join(': ').slice(0, 80)
+          } catch {}
+          const base = response.statusCode === 401 ? 'API Key 无效或已过期' : `AI 请求失败（${response.statusCode}）`
+          reject(new Error(detail ? `${base}（${detail}）` : base)); return
         }
         try {
           const body = typeof response.data === 'string' ? JSON.parse(response.data) : response.data

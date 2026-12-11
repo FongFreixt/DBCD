@@ -380,6 +380,32 @@ describe('secure online room service', () => {
     expect(await ctx.db.find('mahjong_player_stats')).toHaveLength(2)
   })
 
+  it('completes bot exchange3 immediately after the human submits even when a bot timer is already due', async () => {
+    const ctx = setup()
+    const created = await ctx.service('a').createRoom({ baseScore: 6 })
+    const input = { roomCode: created.code }
+    for (let index = 0; index < 3; index++) await ctx.service('a').addBot(input)
+    await ctx.service('a').setReady({ ...input, ready: true })
+    const startedView = await ctx.service('a').startRoom(input)
+    const beforeHand = startedView.players.find(player => player.uid === 'a').hand
+    const suit = ['w', 't', 's'].find(value => beforeHand.filter(tile => tile.endsWith(value)).length >= 3)
+    const outgoing = beforeHand.filter(tile => tile.endsWith(suit)).slice(0, 3)
+
+    // Advance past botDueAt (3000) without polling first; human submit must not hit a self-inflicted VERSION_CONFLICT.
+    ctx.tick(3500)
+    const swapped = await ctx.service('a').submit({
+      ...input,
+      actionId: 'human-exchange-after-bot-due',
+      expectedVersion: startedView.version,
+      action: { type: 'exchange3', tiles: outgoing },
+    })
+    expect(swapped.phase).toBe('select_suit')
+    expect(swapped.exchangeReceivedTiles).toHaveLength(3)
+    expect(swapped.players.find(player => player.uid === 'a').hand).toHaveLength(beforeHand.length)
+    expect(swapped.events.some(event => event.type === 'exchange_complete')).toBe(true)
+    privateSafe(swapped, 'a')
+  })
+
   it('denies all direct client access to authoritative, public, membership and throttle collections', () => {
     for (const name of ['mahjong_rooms','mahjong_room_events','mahjong_room_members','mahjong_room_limits']) {
       const schema = JSON.parse(readFileSync(new URL(`../../uniCloud-alipay/database/${name}.schema.json`, import.meta.url)))
