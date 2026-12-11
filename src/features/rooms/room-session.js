@@ -201,5 +201,12 @@ export function createRoomSession({ api = getRoomApi(),
     })()
     return sending
   }
-  return { connect, submit, stop, state, events }
+  async function sendChat(text) {
+    if (!active(generation) || !state.roomCode) throw sessionError('SESSION_STOPPED')
+    const token = generation
+    const snapshot = await api.sendChat({ roomCode: state.roomCode, text, sinceSequence: state.lastSequence })
+    if (active(token) && snapshot) accept(snapshot)
+    return snapshot
+  }
+  return { connect, submit, sendChat, stop, state, events }
 }

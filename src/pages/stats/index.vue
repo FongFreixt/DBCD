@@ -3,6 +3,17 @@
     <view class="page-intro"><text class="heading">战绩统计</text><text class="hint">每一局的得失，都算数。</text></view>
     <view class="stats-hero"><image src="/static/stats-hero.png" mode="aspectFill" /><view class="hero-overlay"><text>山城牌局档案</text><text>回看打法，找到下一局的手感。</text></view></view>
     <view class="bot-stats"><view class="bot-head"><text class="section-title">人机练习</text><text class="practice-tag">独立统计</text></view><view class="win-feature"><text class="win-value">{{ botSummary.winRate }}%</text><view><text class="win-label">胡牌胜率</text><text class="win-detail">{{ botSummary.wins }} 胡 / {{ botSummary.matches }} 局</text></view></view><view class="bot-metrics"><view><text class="metric-value">{{ botSummary.matches }}</text><text class="metric-label">已完成</text></view><view><text class="metric-value" :class="{ negative: botSummary.totalScore < 0 }">{{ botSummary.totalScore > 0 ? '+' : '' }}{{ botSummary.totalScore }}</text><text class="metric-label">累计分</text></view></view><text v-if="botResults.length" class="recent">最近一局 {{ botResults[0].won ? '胡牌' : '未胡' }} · {{ botResults[0].score > 0 ? '+' : '' }}{{ botResults[0].score }} 分</text><text v-else class="recent">还没有人机战绩，去牌局页开一桌试试。</text></view>
+    <view v-if="friends.length" class="friend-strip">
+      <view class="bot-head"><text class="section-title">好友历史战绩</text><text class="practice-tag">{{ friends.length }} 位牌友</text></view>
+      <view class="friend-chips">
+        <view v-for="friend in friends" :key="friend.uid" class="friend-chip" role="button" tabindex="0" @click="openFriendStats(friend)">
+          <cloud-image v-if="friend.avatarUrl" :src="friend.avatarUrl" width="52rpx" height="52rpx" border-radius="50%" mode="aspectFill" />
+          <view v-else class="friend-chip-avatar">{{ (friend.nickname || '友').slice(0, 1) }}</view>
+          <text class="friend-chip-name">{{ friend.nickname }}</text>
+          <text class="friend-chip-arrow">›</text>
+        </view>
+      </view>
+    </view>
     <view v-if="summaries.length" class="stats-note"><view class="stats-dot"></view><text>你的战绩快照 · 最近 30 次结算</text></view>
     <text v-if="loading" class="hint">正在加载统计…</text>
     <view v-else-if="error" class="state"><text>{{ error }}</text><button size="mini" @click="load">重试</button></view>
@@ -20,19 +31,34 @@ import { onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 import { getAuthSession } from '../../features/auth/session.js'
 import { makeStatsRepository } from '../../features/stats/stats-repository.js'
+import { getFriendsApi } from '../../features/social/friends-api.js'
 import PlayerSummary from '../../features/stats/components/player-summary.vue'
 import RecentTrend from '../../features/stats/components/recent-trend.vue'
 import ChuanYuBrandArt from '../../components/ChuanYuBrandArt.vue'
 import FloatingPillNav from '../../components/FloatingPillNav.vue'
+import CloudImage from '../../uni_modules/uni-id-pages/components/cloud-image/cloud-image.vue'
 import { readBotResults, summarizeBotResults } from '../../features/games/bot-history.js'
 
 const summaries = ref([])
 const trends = ref({})
+const friends = ref([])
 const loading = ref(false)
 const error = ref('')
 const botResults = ref([])
 const botSummary = ref({ matches: 0, wins: 0, winRate: 0, totalScore: 0 })
 
+async function loadFriends(ownerId) {
+  if (!ownerId || typeof getFriendsApi !== 'function') { friends.value = []; return }
+  try {
+    const res = await getFriendsApi().listFriends()
+    if (getAuthSession().uid !== ownerId) return
+    friends.value = res?.friends || []
+  } catch { /* Friend strip is optional. */ }
+}
+function openFriendStats(friend) {
+  if (!friend?.uid) return
+  uni.navigateTo({ url: `/pages/social/friend-stats?uid=${encodeURIComponent(friend.uid)}&name=${encodeURIComponent(friend.nickname || '')}` })
+}
 async function load() {
   summaries.value = []
   trends.value = {}
@@ -41,7 +67,8 @@ async function load() {
   const ownerId = getAuthSession().uid
   botResults.value = readBotResults(ownerId)
   botSummary.value = summarizeBotResults(botResults.value)
-  if (!ownerId) { loading.value = false; error.value = '请先登录后查看个人统计'; return }
+  if (!ownerId) { friends.value = []; loading.value = false; error.value = '请先登录后查看个人统计'; return }
+  void loadFriends(ownerId)
   try {
     const repository = makeStatsRepository({
       db: uniCloud.database(),
@@ -78,6 +105,13 @@ onShow(() => { uni.hideTabBar({ animation: false }); load() })
 .empty-copy { display: block; margin: 8rpx 4rpx; color: var(--mahjong-muted); font-size: 26rpx; line-height: 1.55; }
 .state { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; margin: 22rpx 0; padding: 22rpx; color: var(--mahjong-muted); background: var(--mahjong-surface); border: 1rpx solid var(--mahjong-line); border-radius: 18rpx; box-shadow: var(--mahjong-shadow); font-size: 26rpx; }
 .state button { min-width: 96rpx; min-height: 96rpx; font-size: 26rpx; }
+.friend-strip { margin: 20rpx 0 24rpx; padding: 24rpx; background: var(--mahjong-surface); border: 1rpx solid var(--mahjong-line); border-radius: 24rpx; box-shadow: var(--mahjong-shadow); }
+.friend-chips { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 16rpx; }
+.friend-chip { display: inline-flex; align-items: center; gap: 10rpx; padding: 8rpx 16rpx 8rpx 10rpx; border-radius: 999rpx; border: 1rpx solid #C6DAC9; background: linear-gradient(155deg, #F7FBF5, #EAF3E8); color: var(--mahjong-felt); font-size: 24rpx; font-weight: 800; }
+.friend-chip:active { transform: scale(.96); background: #DDECDD; }
+.friend-chip-avatar { display: flex; align-items: center; justify-content: center; width: 52rpx; height: 52rpx; border-radius: 50%; background: var(--mahjong-felt); color: #fff; font-size: 22rpx; font-weight: 800; }
+.friend-chip-name { max-width: 180rpx; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.friend-chip-arrow { color: var(--mahjong-muted); font-size: 28rpx; line-height: 1; }
 @keyframes hero-settle { from { transform: scale(1.04); opacity: .92; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .stats-hero image { animation: none; } }
 </style>

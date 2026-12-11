@@ -1,10 +1,12 @@
 const crypto = require('crypto')
-const { createRound, applyAction, pauseRound, resumeRound, endRound, advanceTimeouts, viewFor, publicEvents, chooseBotAction, legalActions } = require('./engine')
+const { createRound, applyAction, pauseRound, resumeRound, endRound, takeoverBotSeat, advanceTimeouts, viewFor, publicEvents, chooseBotAction, legalActions } = require('./engine')
 const { authorize } = require('./auth')
+const { createFriendService, inviteIdOf } = require('./friends')
 const ROOMS = 'mahjong_rooms', MEMBERS = 'mahjong_room_members', EVENTS = 'mahjong_room_events', LIMITS = 'mahjong_room_limits'
+const FRIENDS = 'mahjong_friends', ROOM_INVITES = 'mahjong_room_invites', USERS = 'uni-id-users'
 const PLAYERS = 'mahjong_players', GAMES = 'mahjong_games', GAME_PLAYERS = 'mahjong_game_players'
 const ROUNDS = 'mahjong_rounds', SETTLEMENTS = 'mahjong_settlements', STATS = 'mahjong_player_stats'
-const HEARTBEAT_MS = 30000, LOBBY_IDLE_MS = 5 * 60000, MATCH_IDLE_MS = 30 * 60000
+const HEARTBEAT_MS = 30000, LOBBY_IDLE_MS = 5 * 60000, MATCH_IDLE_MS = 30 * 60000, MAX_ROOM_CHATS = 120
 const BOT_DELAY_MS = 2000, BOT_NAMES = ['熊猫人机', '竹林人机', '火锅人机']
 const secureRandom = () => crypto.randomInt(0x100000000) / 0x100000000
 function assert(ok, code) { if (!ok) throw Object.assign(new Error(code), { code }) }
@@ -192,7 +194,8 @@ function createRoomService({ db, uid, nickname = '', avatarUrl = '', now = Date.
       seats: room.seats, baseScore: room.baseScore, serverNow: now(),
       ...gameView, players: gameView.players.map((player, index) => ({ ...player,
         name: room.seats[index]?.nickname || `牌友${index + 1}`,
-        avatarUrl: room.seats[index]?.avatarUrl || '' })),
+        avatarUrl: room.seats[index]?.avatarUrl || '',
+        isBot: Boolean(room.seats[index]?.isBot) })),
       events: room.state ? publicEvents(room.state.events).filter(e => e.sequence > since) : [] }
   }
   async function save(tx, room, previousSequence) {
@@ -299,8 +302,27 @@ function createRoomService({ db, uid, nickname = '', avatarUrl = '', now = Date.
           await tx.update(ROOMS, code, { seats: room.seats, lastActiveAt: now() })
           return
         }
-        assert(!room.state, 'ROOM_ALREADY_STARTED')
+        const inviteId = inviteIdOf(code, uid)
+        const invite = await tx.get(ROOM_INVITES, inviteId)
+        const hasValidInvite = Boolean(invite && invite.to_uid === uid && invite.status === 'pending' && Number(invite.expires_at || 0) > now())
         const botIndex = room.seats.findIndex(seat => seat.isBot)
+        if (room.state) {
+          assert(room.state.phase !== 'finished' && botIndex >= 0 && hasValidInvite, 'ROOM_ALREADY_STARTED')
+          const previousSequence = room.state.lastEventSequence || 0
+          const botSeat = room.seats[botIndex]
+          const takeover = takeoverBotSeat(room.state, botSeat.uid, uid, {
+            nickname: nickname || `牌友${botIndex + 1}`,
+            at: now(),
+          })
+          room.state = takeover.state
+          room.seats[botIndex] = { uid, ready: true, ...(nickname ? { nickname } : {}), ...(avatarUrl ? { avatarUrl } : {}) }
+          room.lastActiveAt = now()
+          room.botDueAt = !room.state.paused && hasPendingBot(room) ? now() + BOT_DELAY_MS : null
+          await save(tx, room, previousSequence)
+          await tx.insert(MEMBERS, { _id: memberId(code, uid), roomCode: code, uid, seat: botIndex })
+          await tx.update(ROOM_INVITES, inviteId, { status: 'accepted', updated_at: now() })
+          return
+        }
         assert(room.seats.length < 4 || botIndex >= 0, 'ROOM_FULL')
         const seat = botIndex >= 0 ? botIndex : room.seats.length
         const member = { uid, ready: false, ...(nickname ? { nickname } : {}), ...(avatarUrl ? { avatarUrl } : {}) }
@@ -308,6 +330,7 @@ function createRoomService({ db, uid, nickname = '', avatarUrl = '', now = Date.
         else room.seats.push(member)
         await tx.update(ROOMS, code, { seats: room.seats, lastActiveAt: now() })
         await tx.insert(MEMBERS, { _id: memberId(code, uid), roomCode: code, uid, seat })
+        if (hasValidInvite) await tx.update(ROOM_INVITES, inviteId, { status: 'accepted', updated_at: now() })
       })
       return inRoom(input, async () => {})
     },
@@ -453,6 +476,29 @@ function createRoomService({ db, uid, nickname = '', avatarUrl = '', now = Date.
         room.state = applyAction(room.state, uid, input.action, now()).state
         room.actionIds.push(input.actionId)
       })
+    },
+    async sendChat(input) {
+      await throttle('chat', 30)
+      const text = typeof input?.text === 'string'
+        ? input.text.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim()
+        : ''
+      assert(text.length >= 1 && text.length <= 60, 'INVALID_CHAT_TEXT')
+      return inRoom(input, async room => {
+        assert(room.state, 'ROOM_NOT_STARTED')
+        const existingChats = room.state.events.filter(event => event.type === 'room_chat').length
+        assert(existingChats < MAX_ROOM_CHATS, 'CHAT_LIMIT_REACHED')
+        const seatIndex = room.seats.findIndex(seat => seat.uid === uid)
+        const senderName = nickname || room.seats[seatIndex]?.nickname || `牌友${seatIndex + 1}`
+        room.state.events.push({
+          sequence: ++room.state.lastEventSequence,
+          type: 'room_chat',
+          actorUid: uid,
+          actorSeat: seatIndex,
+          nickname: senderName,
+          text,
+          at: now(),
+        })
+      })
     }
   }
 }
@@ -485,6 +531,44 @@ function createUniCloudDb() {
     },
     async cleanupExpiredLimits(at) {
       await handle.collection(LIMITS).where({ resetAt: cmd.lte(at) }).remove()
+    },
+    async findUserByUsername(username) {
+      const result = await handle.collection(USERS).where({ username }).limit(1).get()
+      return Array.isArray(result.data) ? result.data[0] || null : result.data || null
+    },
+    async findFriendsByUid(targetUid) {
+      const result = await handle.collection(FRIENDS).where({ users: targetUid }).limit(200).get()
+      return Array.isArray(result.data) ? result.data : []
+    },
+    async findPendingInvitesByRecipient(targetUid, at) {
+      const result = await handle.collection(ROOM_INVITES)
+        .where({ to_uid: targetUid, status: 'pending', expires_at: cmd.gt(at) })
+        .orderBy('updated_at', 'desc')
+        .limit(30)
+        .get()
+      return Array.isArray(result.data) ? result.data : []
+    },
+    async findByOwner(name, ownerId, { orderBy, limit = 100 } = {}) {
+      let query = handle.collection(name).where({ owner_id: ownerId })
+      if (orderBy) query = query.orderBy(orderBy[0], orderBy[1])
+      const result = await query.limit(limit).get()
+      return Array.isArray(result.data) ? result.data : []
+    },
+    async findSettlementsByOwnerAndPlayer(ownerId, playerId, limit = 30) {
+      const result = await handle.collection(SETTLEMENTS)
+        .where({ owner_id: ownerId, player_id: playerId })
+        .orderBy('created_at', 'desc')
+        .limit(limit)
+        .get()
+      return Array.isArray(result.data) ? result.data : []
+    },
+    async findGamePlayersByGameIds(ownerId, gameIds) {
+      if (!gameIds?.length) return []
+      const result = await handle.collection(GAME_PLAYERS)
+        .where({ owner_id: ownerId, game_id: cmd.in(gameIds) })
+        .limit(200)
+        .get()
+      return Array.isArray(result.data) ? result.data : []
     },
     async insert(name, record) { await handle.collection(name).add(record); return record },
     async update(name, id, changes) {
@@ -520,14 +604,21 @@ const cloudObject = {
   },
   async _timing() { return cleanupExpiredRooms({ db: createUniCloudDb() }) }
 }
-for (const command of ['createRoom', 'joinRoom', 'leaveRoom', 'rematch', 'setReady', 'addBot', 'removeBot', 'startRoom', 'pauseMatch', 'resumeMatch', 'endMatch', 'snapshot', 'submit']) {
+for (const command of ['createRoom', 'joinRoom', 'leaveRoom', 'rematch', 'setReady', 'addBot', 'removeBot', 'startRoom', 'pauseMatch', 'resumeMatch', 'endMatch', 'snapshot', 'submit', 'sendChat']) {
   cloudObject[command] = async function(input) {
     return { ok: true, data: await createRoomService({ db: createUniCloudDb(), uid: this.uid,
       nickname: this.nickname, avatarUrl: this.avatarUrl })[command](input) }
   }
 }
+for (const command of ['sendFriendRequest', 'respondFriendRequest', 'removeFriend', 'listFriends', 'getFriendStats', 'inviteFriend', 'listRoomInvites', 'declineRoomInvite']) {
+  cloudObject[command] = async function(input) {
+    return { ok: true, data: await createFriendService({ db: createUniCloudDb(), uid: this.uid,
+      nickname: this.nickname, avatarUrl: this.avatarUrl })[command](input) }
+  }
+}
 module.exports = cloudObject
 Object.defineProperty(module.exports, 'createRoomService', { value: createRoomService })
+Object.defineProperty(module.exports, 'createFriendService', { value: createFriendService })
 Object.defineProperty(module.exports, 'cleanupExpiredRooms', { value: cleanupExpiredRooms })
 Object.defineProperty(module.exports, 'archiveFinishedRoom', { value: archiveFinishedRoom })
 Object.defineProperty(module.exports, 'createUniCloudDb', { value: createUniCloudDb })

@@ -1,0 +1,24 @@
+{
+  "bsonType": "object",
+  "required": ["room_code", "from_uid", "to_uid", "status", "created_at", "expires_at", "updated_at"],
+  "permission": {
+    "read": false,
+    "create": false,
+    "update": false,
+    "delete": false
+  },
+  "properties": {
+    "_id": { "bsonType": "string" },
+    "room_code": { "bsonType": "string" },
+    "from_uid": { "bsonType": "string", "foreignKey": "uni-id-users._id" },
+    "to_uid": { "bsonType": "string", "foreignKey": "uni-id-users._id" },
+    "from_nickname": { "bsonType": "string" },
+    "from_avatar_url": { "bsonType": "string" },
+    "base_score": { "bsonType": "int" },
+    "room_status": { "bsonType": "string", "enum": ["lobby", "playing", "finished"] },
+    "status": { "bsonType": "string", "enum": ["pending", "accepted", "declined"] },
+    "created_at": { "bsonType": "timestamp" },
+    "expires_at": { "bsonType": "timestamp" },
+    "updated_at": { "bsonType": "timestamp" }
+  }
+}

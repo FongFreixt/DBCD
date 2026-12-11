@@ -3,11 +3,47 @@
     <text class="heading">四人联机</text>
     <text class="hint">真人用房间码入座，空位也可以加入人机。</text>
     <view v-if="!view" class="entry">
+      <view v-if="pendingInvites.length" class="invite-inbox">
+        <view class="invite-inbox-head"><text class="block-title">收到好友邀请</text><text class="invite-badge">{{ pendingInvites.length }}</text></view>
+        <view v-for="invite in pendingInvites" :key="invite.roomCode" class="invite-inbox-row">
+          <view class="invite-inbox-copy">
+            <text class="invite-inbox-name">{{ invite.fromNickname }} 邀请你入桌</text>
+            <text class="invite-inbox-meta">房间 {{ invite.roomCode }} · 底分 {{ invite.baseScore }} · {{ invite.roomStatus === 'playing' ? (invite.hasBotSeat ? '对局中 · 接管人机' : '对局中') : '大厅等待中' }}</text>
+          </view>
+          <view class="invite-inbox-actions">
+            <button size="mini" type="primary" :disabled="busy || !invite.canJoinNow" @click="joinInvitedRoom(invite)">{{ invite.canJoinNow ? '入桌' : '已满' }}</button>
+            <button size="mini" @click="dismissInvite(invite)">忽略</button>
+          </view>
+        </view>
+      </view>
       <view class="entry-block create-block" :class="{ highlighted: entryMode === 'create' }"><view class="block-head"><text class="block-number">01</text><view><text class="block-title">我来开桌</text><text class="block-hint">设置底分，生成房间码分享给朋友。</text></view></view><label>每番底分<input v-model.number="baseScore" type="number" /></label><button type="primary" :disabled="busy" @click="create">创建房间</button></view>
       <view class="entry-block" :class="{ highlighted: entryMode === 'join' }"><view class="block-head"><text class="block-number">02</text><view><text class="block-title">加入朋友的牌桌</text><text class="block-hint">输入房主发来的 8 位房间码。</text></view></view><label>房间码<input v-model="roomCode" maxlength="8" :focus="entryMode === 'join'" placeholder="输入房间码" /></label><button :disabled="busy" @click="join">加入房间</button></view>
     </view>
     <template v-else>
-      <view class="room-ticket"><view class="ticket-row"><view><text class="ticket-label">分享房间码，邀请朋友入座</text><text class="room-code">{{ view.code }}</text></view><button class="copy-code" size="mini" @click="copyCode">复制房间码</button></view><text class="ticket-rule">底分 {{ view.baseScore }} · 血战到底</text></view>
+      <view class="room-ticket">
+        <view class="ticket-row">
+          <view><text class="ticket-label">分享房间码，邀请朋友入座</text><text class="room-code">{{ view.code }}</text></view>
+          <view class="ticket-buttons">
+            <button class="copy-code" size="mini" @click="copyCode">复制码</button>
+            <button class="copy-code gold-invite" size="mini" @click="toggleFriendInvite">{{ showFriendInvite ? '收起' : '邀好友' }}</button>
+          </view>
+        </view>
+        <text class="ticket-rule">底分 {{ view.baseScore }} · 血战到底</text>
+      </view>
+      <view v-if="showFriendInvite" class="friend-invite-panel">
+        <text class="friend-panel-title">直接邀请好友入桌</text>
+        <view v-for="friend in friends" :key="friend.uid" class="friend-invite-row">
+          <view class="seat-person">
+            <cloud-image v-if="friend.avatarUrl" :src="friend.avatarUrl" width="56rpx" height="56rpx" border-radius="50%" mode="aspectFill" />
+            <view v-else class="seat-avatar-fallback sm">{{ (friend.nickname || '友').slice(0, 1) }}</view>
+            <view><text class="friend-invite-name">{{ friend.nickname }}</text><text v-if="friend.username" class="friend-invite-sub">@{{ friend.username }}</text></view>
+          </view>
+          <text v-if="view.seats.some(seat => seat.uid === friend.uid)" class="friend-state-tag">已在房间</text>
+          <text v-else-if="sentInviteUids[friend.uid]" class="friend-state-tag sent">已发送</text>
+          <button v-else size="mini" type="primary" :disabled="invitingUid === friend.uid" @click="sendRoomInvite(friend)">{{ invitingUid === friend.uid ? '发送中' : '邀请' }}</button>
+        </view>
+        <text v-if="!friends.length" class="friend-empty">还没有好友，可前往「我的」页面通过用户名添加牌友。</text>
+      </view>
       <view class="seats">
         <view v-for="(seat, index) in seats" :key="index" class="seat" :class="{ occupied: seat }">
           <text class="seat-title">{{ ['东', '南', '西', '北'][index] }}</text>
@@ -42,10 +78,12 @@ import { getRoomApi } from '../../features/rooms/room-api.js'
 import { createRoomSession } from '../../features/rooms/room-session.js'
 import { requireAuth } from '../../features/auth/require-auth.js'
 import { getAuthSession } from '../../features/auth/session.js'
+import { getFriendsApi, explainSocialError } from '../../features/social/friends-api.js'
 import CloudImage from '../../uni_modules/uni-id-pages/components/cloud-image/cloud-image.vue'
 
 const roomCode = ref(''), baseScore = ref(6), busy = ref(false), message = ref(''), entryMode = ref('')
 const view = ref(null), syncStatus = ref('stopped'), uid = ref('')
+const friends = ref([]), pendingInvites = ref([]), showFriendInvite = ref(false), invitingUid = ref(''), sentInviteUids = ref({})
 const seats = computed(() => Array.from({ length: 4 }, (_, index) => view.value?.seats?.[index] || null))
 const ownSeat = computed(() => view.value?.seats?.find(seat => seat.uid === uid.value))
 const canStart = computed(() => syncStatus.value === 'connected' && view.value?.status === 'lobby' && view.value?.hostUid === uid.value &&
@@ -208,6 +246,47 @@ function leave() {
     syncStatus.value = 'stopped'
   })
 }
+async function refreshSocial() {
+  if (typeof getFriendsApi !== 'function') return
+  const sessionInfo = getAuthSession()
+  if (!sessionInfo?.uid) return
+  try {
+    const [friendRes, inviteRes] = await Promise.all([
+      getFriendsApi().listFriends(),
+      getFriendsApi().listRoomInvites(),
+    ])
+    if (!active) return
+    friends.value = friendRes?.friends || []
+    pendingInvites.value = inviteRes?.invites || []
+  } catch { /* Social data loads non-blockingly. */ }
+}
+function toggleFriendInvite() {
+  showFriendInvite.value = !showFriendInvite.value
+  if (showFriendInvite.value) void refreshSocial()
+}
+async function sendRoomInvite(friend) {
+  if (typeof getFriendsApi !== 'function' || !view.value?.code || !friend?.uid) return
+  invitingUid.value = friend.uid
+  try {
+    await getFriendsApi().inviteFriend({ roomCode: view.value.code, targetUid: friend.uid })
+    sentInviteUids.value = { ...sentInviteUids.value, [friend.uid]: true }
+    try { uni.showToast({ title: `已邀请 ${friend.nickname}`, icon: 'none' }) } catch {}
+  } catch (error) {
+    message.value = typeof explainSocialError === 'function' ? explainSocialError(error) : explain(error)
+  } finally { invitingUid.value = '' }
+}
+function joinInvitedRoom(invite) {
+  if (!invite?.roomCode) return
+  roomCode.value = invite.roomCode
+  return join()
+}
+async function dismissInvite(invite) {
+  if (!invite?.roomCode) return
+  pendingInvites.value = pendingInvites.value.filter(item => item.roomCode !== invite.roomCode)
+  if (typeof getFriendsApi === 'function') {
+    getFriendsApi().declineRoomInvite({ roomCode: invite.roomCode }).catch(() => {})
+  }
+}
 function stop() { active = false; generation++; busy.value = false; clearInterval(timer); timer = null; session?.stop() }
 onLoad(options => { roomCode.value = String(options.roomCode || ''); stayInRoom = options.stayInRoom === '1'; entryMode.value = String(options.mode || '') })
 onShow(async () => {
@@ -215,6 +294,7 @@ onShow(async () => {
   clearInterval(timer)
   // The session is framework-independent: copy its confirmed state into Vue refs.
   timer = setInterval(sync, 250)
+  void refreshSocial()
   if (roomCode.value) await resumeOrJoin()
 })
 onHide(stop)
@@ -230,8 +310,30 @@ onUnload(stop)
 .create-block { border-color: #ABC9B2; background: linear-gradient(155deg, #FFFFFF, #F3F8EF); }
 .entry-block.highlighted { border-color: var(--mahjong-felt); box-shadow: 0 14rpx 32rpx rgba(25, 93, 67, .15); }
 .ticket-row { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
-.copy-code { flex: none; min-height: 68rpx; padding: 0 22rpx; border: 1rpx solid rgba(246, 215, 147, .58); border-radius: 999rpx; color: #F6D793; background: rgba(255, 255, 255, .14); font-size: 24rpx; font-weight: 700; }
+.ticket-buttons { display: flex; flex-direction: column; gap: 10rpx; flex: none; }
+.copy-code { flex: none; min-height: 62rpx; padding: 0 20rpx; border: 1rpx solid rgba(246, 215, 147, .58); border-radius: 999rpx; color: #F6D793; background: rgba(255, 255, 255, .14); font-size: 23rpx; font-weight: 700; }
+.copy-code.gold-invite { background: linear-gradient(155deg, #F6D793, #DDA34B); color: #12402E; border-color: transparent; font-weight: 800; }
 .copy-code:active { background: rgba(246, 215, 147, .24); }
+.invite-inbox { padding: 22rpx 24rpx; border-radius: 24rpx; border: 1rpx solid #D5C091; background: linear-gradient(155deg, #FFFDF5, #F6EFE0); box-shadow: 0 10rpx 22rpx rgba(138, 98, 30, .09); }
+.invite-inbox-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12rpx; }
+.invite-badge { padding: 2rpx 12rpx; border-radius: 999rpx; background: #E9D7A9; color: #5C3D0E; font-size: 21rpx; font-weight: 800; }
+.invite-inbox-row { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; padding: 12rpx 0; border-top: 1rpx solid rgba(180, 152, 96, .24); }
+.invite-inbox-copy { flex: 1; min-width: 0; }
+.invite-inbox-name, .invite-inbox-meta { display: block; }
+.invite-inbox-name { color: var(--mahjong-ink); font-size: 26rpx; font-weight: 800; }
+.invite-inbox-meta { margin-top: 4rpx; color: var(--mahjong-muted); font-size: 22rpx; }
+.invite-inbox-actions { display: flex; gap: 8rpx; flex: none; }
+.invite-inbox-actions button { width: auto; min-height: 60rpx; padding: 0 18rpx; font-size: 22rpx; }
+.friend-invite-panel { margin-top: 20rpx; padding: 22rpx 24rpx; border-radius: 22rpx; border: 1rpx solid #C4D9C7; background: var(--mahjong-surface); box-shadow: var(--mahjong-shadow); }
+.friend-panel-title { display: block; margin-bottom: 12rpx; color: var(--mahjong-felt); font-size: 27rpx; font-weight: 800; }
+.friend-invite-row { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; padding: 12rpx 0; border-top: 1rpx solid var(--mahjong-line); }
+.friend-invite-name, .friend-invite-sub { display: block; }
+.friend-invite-name { color: var(--mahjong-ink); font-size: 26rpx; font-weight: 800; }
+.friend-invite-sub { color: var(--mahjong-muted); font-size: 21rpx; }
+.seat-avatar-fallback.sm { width: 56rpx; height: 56rpx; font-size: 24rpx; }
+.friend-state-tag { padding: 6rpx 14rpx; border-radius: 999rpx; background: #E9EFE7; color: var(--mahjong-muted); font-size: 22rpx; font-weight: 700; }
+.friend-state-tag.sent { background: #DCEEE1; color: var(--mahjong-felt); }
+.friend-empty { display: block; padding: 10rpx 0; color: var(--mahjong-muted); font-size: 24rpx; line-height: 1.5; }
 .leave-room { color: var(--mahjong-danger); border-color: #E3C2BC; background: #FFF8F6; }
 .block-head { display: flex; align-items: flex-start; gap: 18rpx; }
 .block-number { display: flex; flex: none; align-items: center; justify-content: center; width: 64rpx; height: 64rpx; border-radius: 18rpx; color: #EECF8A; background: linear-gradient(155deg, #217353, var(--mahjong-felt)); font-size: 25rpx; font-weight: 900; }

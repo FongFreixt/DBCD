@@ -29,6 +29,10 @@
       "style": { "navigationBarTitleText": "统计" }
     },
     {
+      "path": "pages/social/friend-stats",
+      "style": { "navigationBarTitleText": "好友历史战绩" }
+    },
+    {
       "path": "pages/profile/index",
       "style": { "navigationBarTitleText": "我的" }
     },
@@ -59,7 +63,7 @@
   ],
   "uniIdRouter": {
     "loginPage": "pages/account/login",
-    "needLogin": ["/pages/games/detail", "/pages/games/settlement"],
+    "needLogin": ["/pages/games/detail", "/pages/games/settlement", "/pages/social/friend-stats"],
     "resToLogin": true
   },
   "globalStyle": {

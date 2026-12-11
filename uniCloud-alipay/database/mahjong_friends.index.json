@@ -1,0 +1,30 @@
+[
+  {
+    "IndexName": "pair_key_unique",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [{ "Name": "pair_key", "Direction": "1" }],
+      "MgoIsUnique": true
+    }
+  },
+  {
+    "IndexName": "users_status_updated_idx",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [
+        { "Name": "users", "Direction": "1" },
+        { "Name": "status", "Direction": "1" },
+        { "Name": "updated_at", "Direction": "-1" }
+      ],
+      "MgoIsUnique": false
+    }
+  },
+  {
+    "IndexName": "recipient_status_idx",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [
+        { "Name": "recipient_uid", "Direction": "1" },
+        { "Name": "status", "Direction": "1" }
+      ],
+      "MgoIsUnique": false
+    }
+  }
+]

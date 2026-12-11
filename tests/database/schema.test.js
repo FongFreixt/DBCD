@@ -39,6 +39,19 @@ describe('uniCloud database contract', () => {
     )).toBe(true)
   })
 
+  it('keeps friends and room invites server-only with required indexes', () => {
+    const friendsSchema = schema('mahjong_friends')
+    expect(friendsSchema.permission).toEqual({ read: false, create: false, update: false, delete: false })
+    expect(friendsSchema.required).toEqual(expect.arrayContaining(['pair_key', 'users', 'requester_uid', 'recipient_uid', 'status']))
+    expect(indexes('mahjong_friends').some(index => index.MgoKeySchema.MgoIsUnique && keyNames(index).includes('pair_key'))).toBe(true)
+    expect(indexes('mahjong_friends').some(index => keyNames(index)[0] === 'users')).toBe(true)
+
+    const invitesSchema = schema('mahjong_room_invites')
+    expect(invitesSchema.permission).toEqual({ read: false, create: false, update: false, delete: false })
+    expect(invitesSchema.required).toEqual(expect.arrayContaining(['room_code', 'from_uid', 'to_uid', 'status', 'expires_at']))
+    expect(indexes('mahjong_room_invites').some(index => keyNames(index)[0] === 'to_uid')).toBe(true)
+  })
+
   it.each(collections)('%s avoids cross-collection lookups in client permissions', name => {
     const permissions = schema(name).permission
     for (const value of Object.values(permissions)) {

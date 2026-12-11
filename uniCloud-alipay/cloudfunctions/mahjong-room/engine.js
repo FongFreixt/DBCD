@@ -395,12 +395,76 @@ function advanceTimeouts(source, now) {
   return { state, events: clone(state.events.slice(before)) }
 }
 
+function replaceUidInScoreEvent(scoreEvent, fromUid, toUid) {
+  if (!scoreEvent || typeof scoreEvent !== 'object') return scoreEvent
+  const next = { ...scoreEvent }
+  for (const key of ['winnerId', 'loserId', 'actorId', 'fromPlayerId', 'kongActorId']) {
+    if (next[key] === fromUid) next[key] = toUid
+  }
+  if (Array.isArray(next.activePlayerIds)) {
+    next.activePlayerIds = next.activePlayerIds.map(id => (id === fromUid ? toUid : id))
+  }
+  if (Array.isArray(next.players)) {
+    next.players = next.players.map(item => (item?.playerId === fromUid ? { ...item, playerId: toUid } : item))
+  }
+  return next
+}
+
+function takeoverBotSeat(source, botUid, newUid, { nickname = '', at = Date.now() } = {}) {
+  if (!source || source.phase === 'finished') fail('ROOM_ALREADY_STARTED')
+  if (typeof newUid !== 'string' || !newUid.trim()) fail('UNAUTHORIZED')
+  const state = clone(source)
+  const index = state.players.findIndex(player => player.uid === botUid)
+  if (index < 0) fail('BOT_NOT_FOUND')
+  if (state.players.some(player => player.uid === newUid)) fail('ALREADY_IN_ROOM')
+  state.players[index].uid = newUid
+  if (state.exchangeSelections && Object.prototype.hasOwnProperty.call(state.exchangeSelections, botUid)) {
+    state.exchangeSelections[newUid] = state.exchangeSelections[botUid]
+    delete state.exchangeSelections[botUid]
+  }
+  if (state.exchangeReceived && Object.prototype.hasOwnProperty.call(state.exchangeReceived, botUid)) {
+    state.exchangeReceived[newUid] = state.exchangeReceived[botUid]
+    delete state.exchangeReceived[botUid]
+  }
+  if (state.pending) {
+    if (state.pending.choices && Object.prototype.hasOwnProperty.call(state.pending.choices, botUid)) {
+      state.pending.choices[newUid] = state.pending.choices[botUid]
+      delete state.pending.choices[botUid]
+    }
+    if (state.pending.responses && Object.prototype.hasOwnProperty.call(state.pending.responses, botUid)) {
+      state.pending.responses[newUid] = state.pending.responses[botUid]
+      delete state.pending.responses[botUid]
+    }
+  }
+  for (const event of state.events) {
+    if (event.actorUid === botUid) event.actorUid = newUid
+    if (event.scoreEvent) event.scoreEvent = replaceUidInScoreEvent(event.scoreEvent, botUid, newUid)
+  }
+  if (state.settlement) score(state)
+  state.events.push({
+    sequence: ++state.lastEventSequence,
+    type: 'room_chat',
+    actorUid: newUid,
+    actorSeat: index,
+    nickname: nickname || `牌友${index + 1}`,
+    text: '接受邀请入桌，已接管人机座位',
+    at: Number.isFinite(at) ? at : Date.now(),
+  })
+  state.version++
+  return { state, seat: index }
+}
+
 // Explicit allowlist for snapshot/event transports. Draws never expose tile identities.
 function publicEvents(events) {
-  return events.map(({ sequence, type, actorUid, at, tile, scoreEvent, scoreDelta }) => ({ sequence, type, actorUid, at,
+  return events.map(({ sequence, type, actorUid, at, tile, scoreEvent, scoreDelta, actorSeat, nickname, text }) => ({ sequence, type, actorUid, at,
     ...(tile && type !== 'draw' && !(type === 'kong' && scoreEvent?.kind === 'concealed') ? { tile } : {}),
     ...(type === 'kong' && ['point', 'concealed', 'added'].includes(scoreEvent?.kind) ? { kind: scoreEvent.kind } : {}),
-    ...(type === 'kong' && /^(0|[1-9]\d*)$/.test(String(scoreDelta)) ? { scoreDelta } : {}) }))
+    ...(type === 'kong' && /^(0|[1-9]\d*)$/.test(String(scoreDelta)) ? { scoreDelta } : {}),
+    ...(type === 'room_chat' && typeof text === 'string' && text ? {
+      ...(Number.isInteger(actorSeat) ? { actorSeat } : {}),
+      ...(typeof nickname === 'string' && nickname ? { nickname } : {}),
+      text,
+    } : {}) }))
 }
 
 function viewFor(state, uid) {
@@ -433,4 +497,4 @@ function viewFor(state, uid) {
   }
 }
 
-module.exports = { createRound, viewFor, legalActions, applyAction, pauseRound, resumeRound, endRound, publicEvents, advanceTimeouts, chooseTimeoutDiscard, chooseBotAction }
+module.exports = { createRound, viewFor, legalActions, applyAction, pauseRound, resumeRound, endRound, takeoverBotSeat, publicEvents, advanceTimeouts, chooseTimeoutDiscard, chooseBotAction }

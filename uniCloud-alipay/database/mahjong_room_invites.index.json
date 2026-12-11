@@ -1,0 +1,20 @@
+[
+  {
+    "IndexName": "to_uid_status_expires_idx",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [
+        { "Name": "to_uid", "Direction": "1" },
+        { "Name": "status", "Direction": "1" },
+        { "Name": "expires_at", "Direction": "-1" }
+      ],
+      "MgoIsUnique": false
+    }
+  },
+  {
+    "IndexName": "room_code_idx",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [{ "Name": "room_code", "Direction": "1" }],
+      "MgoIsUnique": false
+    }
+  }
+]

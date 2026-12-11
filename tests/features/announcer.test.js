@@ -130,16 +130,13 @@ describe('bot public event presentation', () => {
     game = playHumanAction(playHumanAction(game, { type: 'select_suit', suit: 'w' }), { type: 'win' })
     expect(game.publicEvents).toEqual([{ sequence: 1, type: 'win', actorSeat: 0 }])
   })
-  it('defers voice runtime on both routes without requesting missing clips', () => {
-    for (const page of ['rooms/match', 'games/bot-match']) {
-      const source = readFileSync(new URL(`../../src/pages/${page}.vue`, import.meta.url), 'utf8')
-      expect(source).not.toMatch(/announcer|:announcement|toggle-mute|createInnerAudioContext|\.mp3/)
-    }
+  it('wires voice playback and mute control through the shared landscape table with packaged clips', () => {
     const bot = readFileSync(new URL('../../src/pages/games/bot-match.vue', import.meta.url), 'utf8')
     expect(bot).toContain('if (game.value)')
     expect(bot).toContain('publicBotEvents(game.value)')
     const table = readFileSync(new URL('../../src/components/MahjongLandscapeTable.vue', import.meta.url), 'utf8')
-    expect(table).not.toMatch(/voice-status|announcement: Object|toggle-mute|开启语音|静音|字幕|audioStatus/)
+    expect(table).toContain('createTableSoundController')
+    expect(table).toContain('toggleSound')
     expect(table).toContain('seat-alert')
     expect(table).toContain('recent-actions')
   })

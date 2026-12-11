@@ -1,5 +1,5 @@
 <template>
-  <MahjongLandscapeTable :view="tableView" :events="events" :legal-actions="legal" @action="act">
+  <MahjongLandscapeTable :view="tableView" :events="events" :legal-actions="legal" @action="act" @chat="onChat">
     <template #tools><button @click="leave">返回</button><button @click="confirmRestart">重开</button><button class="ai-tool" :disabled="aiBusy" @click="askAi">{{ aiBusy ? '分析中…' : 'AI 建议' }}</button></template>
     <template #actions><button v-if="game?.phase === 'finished'" @click="newMatch">再开一局</button></template>
     <template #status><view class="status-bar"><text class="practice-status" :class="{ highlight: Boolean(aiMessage) }" role="status">{{ aiMessage || (game?.phase === 'finished' ? '本局结束，人机战绩已保存' : '本地练习 · 轻点选牌，再点打出') }}</text></view></template>
@@ -42,7 +42,51 @@ async function askAi() {
   } catch (error) { aiMessage.value = error.message }
   finally { aiBusy.value = false }
 }
-function stop() { playback.cancel(); restoreLandscape() }
+const BOT_CHAT_REPLIES = [
+  '莫催嘛，我在算番数哦！',
+  '这把牌巴适得很，小心点炮哈',
+  '哈哈，等会儿看我清一色！',
+  '茶刚泡好，慢慢打不慌',
+]
+let botChatTimer = null, localChatSeed = 100000
+function clearBotChatTimer() {
+  if (botChatTimer !== null) clearTimeout(botChatTimer)
+  botChatTimer = null
+}
+function onChat(text) {
+  const clean = String(text || '').trim().slice(0, 60)
+  if (!clean || !game.value) return
+  const humanName = game.value.players?.[0]?.name || '我'
+  const maxSeq = events.value.reduce((best, item) => Math.max(best, Number(item.sequence) || 0), localChatSeed)
+  localChatSeed = maxSeq + 1
+  events.value = [...events.value, {
+    sequence: localChatSeed,
+    type: 'room_chat',
+    actorSeat: 0,
+    nickname: humanName,
+    text: clean,
+    at: Date.now(),
+  }].slice(-120)
+  clearBotChatTimer()
+  const botSeat = 1 + (localChatSeed % 3)
+  const botPlayer = game.value.players?.[botSeat]
+  const reply = BOT_CHAT_REPLIES[localChatSeed % BOT_CHAT_REPLIES.length]
+  botChatTimer = setTimeout(() => {
+    botChatTimer = null
+    if (!game.value) return
+    const nextSeq = events.value.reduce((best, item) => Math.max(best, Number(item.sequence) || 0), localChatSeed) + 1
+    localChatSeed = nextSeq
+    events.value = [...events.value, {
+      sequence: nextSeq,
+      type: 'room_chat',
+      actorSeat: botSeat,
+      nickname: botPlayer?.name || `人机${botSeat}`,
+      text: reply,
+      at: Date.now(),
+    }].slice(-120)
+  }, 900)
+}
+function stop() { clearBotChatTimer(); playback.cancel(); restoreLandscape() }
 let restoreLandscape = () => {}
 const savedResults = new Set()
 const playback = createBotPlayback({
@@ -94,6 +138,7 @@ function act(action) {
 }
 function newMatch() {
   if (!ownerId.value) return
+  clearBotChatTimer()
   playback.cancel()
   game.value = createBotGame({ humanName: getAuthSession().userInfo.nickname || '玩家' })
   events.value = []

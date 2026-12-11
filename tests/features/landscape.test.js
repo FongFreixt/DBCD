@@ -185,4 +185,62 @@ describe('shared landscape table', () => {
     unmount(); scope.stop()
     expect(vi.getTimerCount()).toBe(0)
   })
+  it('shows transient seat chat bubbles, tracks unread badges, opens avatar cards, and cleans bubble timers', async () => {
+    vi.useFakeTimers()
+    const emitted = []
+    const props = reactive({
+      view: {
+        hostUid: 'a',
+        scores: ['12', '-6', '0', '-6'],
+        players: [
+          { uid: 'a', name: '甲', hand: ['1w'], melds: [], missingSuit: 's' },
+          { uid: 'b', name: '乙', handCount: 13, melds: [], missingSuit: 'w' },
+          { uid: 'c', name: '丙', handCount: 13, melds: [], missingSuit: 't' },
+          { uid: 'd', name: '丁', handCount: 13, melds: [], missingSuit: 'w' },
+        ],
+      },
+      events: [{ sequence: 1, type: 'room_chat', actorSeat: 1, nickname: '乙', text: '历史消息' }],
+      legalActions: [],
+      friendStateMap: { b: 'accepted' },
+    })
+    let unmount
+    const deps = {
+      computed, reactive, ref, watch, relativeSeat, tileImage, tileLabel, backImage,
+      describeAnnouncement, announcementType,
+      defineProps: () => props,
+      defineEmits: () => (event, payload) => emitted.push([event, payload]),
+      onUnmounted: fn => { unmount = fn },
+    }
+    const script = read('../../src/components/MahjongLandscapeTable.vue').match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '')
+    const scope = effectScope()
+    const table = scope.run(() => new Function(...Object.keys(deps), `${script}; return { seatBubbles, unreadChatCount, showChat, toggleChat, openPlayerCard, selectedPlayer, selectedFriendState, selectedPlayerRecentChats, chatDraft, submitChat };`)(...Object.values(deps)))
+    // Reconnect history does not trigger bubble or unread badge.
+    expect(table.seatBubbles[1]).toBeUndefined()
+    expect(table.unreadChatCount.value).toBe(0)
+
+    // New chat event triggers bubble + unread count and does not hijack center alerts.
+    props.events = [...props.events, { sequence: 2, type: 'room_chat', actorSeat: 1, nickname: '乙', text: '快点出牌嘛' }]
+    await nextTick()
+    expect(table.seatBubbles[1]).toBe('快点出牌嘛')
+    expect(table.unreadChatCount.value).toBe(1)
+
+    // Clicking seat 1 opens their profile card with recent chats & friend status.
+    table.openPlayerCard(1)
+    expect(table.selectedPlayer.value.name).toBe('乙')
+    expect(table.selectedFriendState.value).toBe('accepted')
+    expect(table.selectedPlayerRecentChats.value[0].text).toBe('快点出牌嘛')
+
+    // Opening chat clears unread badge, and sending emits trimmed chat text.
+    table.toggleChat()
+    expect(table.showChat.value).toBe(true)
+    expect(table.unreadChatCount.value).toBe(0)
+    table.chatDraft.value = '  巴适得很  '
+    table.submitChat()
+    expect(emitted).toContainEqual(['chat', '巴适得很'])
+
+    vi.advanceTimersByTime(3600)
+    expect(table.seatBubbles[1]).toBeUndefined()
+    unmount(); scope.stop()
+    expect(vi.getTimerCount()).toBe(0)
+  })
 })

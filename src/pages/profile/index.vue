@@ -19,6 +19,55 @@
         <button type="primary" @click="login">账号密码登录</button>
       </template>
     </view>
+    <view v-if="authenticated" class="card friends-card">
+      <view class="friends-head">
+        <view class="friends-mark"><text>友</text></view>
+        <view class="account-copy"><text class="name">牌友与好友</text><text class="card-caption">加好友后可查看对方历史战绩、对局一键邀请</text></view>
+        <text class="status-tag">{{ friends.length }} 位</text>
+      </view>
+      <view class="friend-add-row">
+        <input v-model="friendUsernameInput" class="field" maxlength="40" placeholder="输入对方用户名添加好友" />
+        <button size="mini" type="primary" :loading="friendBusy" :disabled="friendBusy || !friendUsernameInput.trim()" @click="addFriendByUsername">加好友</button>
+      </view>
+      <text v-if="friendMessage" class="ai-message" role="status">{{ friendMessage }}</text>
+      <view v-if="incomingRequests.length" class="friend-group">
+        <text class="field-label">待处理好友申请（{{ incomingRequests.length }}）</text>
+        <view v-for="req in incomingRequests" :key="req.uid" class="friend-item">
+          <view class="friend-identity">
+            <cloud-image v-if="req.avatarUrl" :src="req.avatarUrl" width="60rpx" height="60rpx" border-radius="50%" mode="aspectFill" />
+            <view v-else class="friend-avatar">{{ (req.nickname || '友').slice(0, 1) }}</view>
+            <view class="friend-copy"><text class="friend-name">{{ req.nickname }}</text><text v-if="req.username" class="friend-sub">@{{ req.username }}</text></view>
+          </view>
+          <view class="friend-actions">
+            <button size="mini" type="primary" :disabled="friendBusy" @click="respondRequest(req, true)">同意</button>
+            <button size="mini" :disabled="friendBusy" @click="respondRequest(req, false)">拒绝</button>
+          </view>
+        </view>
+      </view>
+      <view class="friend-group">
+        <text class="field-label">我的好友</text>
+        <text v-if="friendsLoading && !friends.length" class="hint">正在加载好友列表…</text>
+        <text v-else-if="!friends.length" class="hint">还没有好友，可输入用户名或在对局中点击牌友头像添加。</text>
+        <view v-for="friend in friends" :key="friend.uid" class="friend-item">
+          <view class="friend-identity">
+            <cloud-image v-if="friend.avatarUrl" :src="friend.avatarUrl" width="60rpx" height="60rpx" border-radius="50%" mode="aspectFill" />
+            <view v-else class="friend-avatar">{{ (friend.nickname || '友').slice(0, 1) }}</view>
+            <view class="friend-copy"><text class="friend-name">{{ friend.nickname }}</text><text v-if="friend.username" class="friend-sub">@{{ friend.username }}</text></view>
+          </view>
+          <view class="friend-actions">
+            <button size="mini" type="primary" @click="openFriendStats(friend)">查战绩</button>
+            <button size="mini" class="friend-remove-btn" :disabled="friendBusy" @click="confirmRemoveFriend(friend)">删除</button>
+          </view>
+        </view>
+      </view>
+      <view v-if="outgoingRequests.length" class="friend-group">
+        <text class="field-label">已发出的申请（{{ outgoingRequests.length }}）</text>
+        <view v-for="item in outgoingRequests" :key="item.uid" class="friend-item">
+          <view class="friend-copy"><text class="friend-name">{{ item.nickname }}</text><text v-if="item.username" class="friend-sub">@{{ item.username }} · 等待对方通过</text></view>
+          <button size="mini" :disabled="friendBusy" @click="cancelOutgoing(item)">撤回</button>
+        </view>
+      </view>
+    </view>
     <view class="card ai-card">
       <view class="ai-heading"><view class="ai-mark"><text>AI</text><view class="ai-spark"></view></view><view><text class="name">AI 舍牌建议</text><text class="card-caption">对局中按需请求</text></view></view>
       <text class="hint">API Key 仅在本次 App 运行期间保留，关闭后需重新输入。</text>
@@ -41,7 +90,8 @@ import { onShow } from '@dcloudio/uni-app'
 import { UNI_ID_LOGIN_PATH } from '../../features/auth/require-auth.js'
 import { AI_PROVIDERS, aiKeyPresent, clearAiKey, getAiConfig, saveAiConfig, setAiKey } from '../../features/settings/ai-provider.js'
 import { getAuthSession, clearAuthSession } from '../../features/auth/session.js'
-  import { getInviteSession } from '../../features/auth/invite-session.js'
+import { getInviteSession } from '../../features/auth/invite-session.js'
+import { getFriendsApi, explainSocialError } from '../../features/social/friends-api.js'
 import FloatingPillNav from '../../components/FloatingPillNav.vue'
 import CloudImage from '../../uni_modules/uni-id-pages/components/cloud-image/cloud-image.vue'
 import { store, mutations } from '../../uni_modules/uni-id-pages/common/store.js'
@@ -51,6 +101,8 @@ const sessionUser = ref({})
 const loggingOut = ref(false)
 const uploadingAvatar = ref(false), avatarMessage = ref('')
 const nicknameInput = ref(''), savingNickname = ref(false), nicknameMessage = ref('')
+const friends = ref([]), incomingRequests = ref([]), outgoingRequests = ref([])
+const friendUsernameInput = ref(''), friendBusy = ref(false), friendsLoading = ref(false), friendMessage = ref('')
 const userInfo = computed(() => {
   if (!authenticated.value) return {}
   return store.userInfo._id === sessionUser.value._id ? store.userInfo : sessionUser.value
@@ -137,11 +189,88 @@ function saveAi() {
   } catch (error) { aiMessage.value = error.message }
 }
 function removeAiKey() { clearAiKey(); aiKeyInput.value = ''; aiMessage.value = '本次密钥已清除' }
+async function loadFriends() {
+  if (!authenticated.value || typeof getFriendsApi !== 'function') {
+    friends.value = []; incomingRequests.value = []; outgoingRequests.value = []
+    return
+  }
+  friendsLoading.value = true
+  try {
+    const res = await getFriendsApi().listFriends()
+    friends.value = res?.friends || []
+    incomingRequests.value = res?.incoming || []
+    outgoingRequests.value = res?.outgoing || []
+  } catch { /* Keep existing list if offline. */ }
+  finally { friendsLoading.value = false }
+}
+async function addFriendByUsername() {
+  const targetUsername = friendUsernameInput.value.trim()
+  if (!targetUsername || friendBusy.value || typeof getFriendsApi !== 'function') return
+  friendBusy.value = true; friendMessage.value = ''
+  try {
+    const res = await getFriendsApi().sendFriendRequest({ targetUsername })
+    friendUsernameInput.value = ''
+    friendMessage.value = res?.alreadyFriends
+      ? `你和 ${res.friend?.nickname || targetUsername} 已经是好友了`
+      : res?.autoAccepted
+        ? `已与 ${res.friend?.nickname || targetUsername} 互加好友，现在可查看历史战绩`
+        : res?.alreadyPending
+          ? '好友申请已发送，请等待对方确认'
+          : `已向 ${res.friend?.nickname || targetUsername} 发送好友申请`
+    await loadFriends()
+  } catch (error) {
+    friendMessage.value = typeof explainSocialError === 'function' ? explainSocialError(error) : (error?.message || '添加好友失败')
+  } finally { friendBusy.value = false }
+}
+async function respondRequest(req, accept) {
+  if (friendBusy.value || typeof getFriendsApi !== 'function') return
+  friendBusy.value = true; friendMessage.value = ''
+  try {
+    await getFriendsApi().respondFriendRequest({ requesterUid: req.uid, accept })
+    friendMessage.value = accept ? `已同意 ${req.nickname} 的好友申请` : `已忽略 ${req.nickname} 的申请`
+    await loadFriends()
+  } catch (error) {
+    friendMessage.value = typeof explainSocialError === 'function' ? explainSocialError(error) : '处理申请失败'
+  } finally { friendBusy.value = false }
+}
+async function cancelOutgoing(item) {
+  if (friendBusy.value || typeof getFriendsApi !== 'function') return
+  friendBusy.value = true; friendMessage.value = ''
+  try {
+    await getFriendsApi().removeFriend({ targetUid: item.uid })
+    friendMessage.value = `已撤回对 ${item.nickname} 的申请`
+    await loadFriends()
+  } catch (error) {
+    friendMessage.value = typeof explainSocialError === 'function' ? explainSocialError(error) : '撤回失败'
+  } finally { friendBusy.value = false }
+}
+function confirmRemoveFriend(friend) {
+  uni.showModal({
+    title: '删除好友',
+    content: `确定删除好友「${friend.nickname}」吗？删除后将无法查看对方历史战绩。`,
+    success: async result => {
+      if (!result.confirm || typeof getFriendsApi !== 'function') return
+      friendBusy.value = true; friendMessage.value = ''
+      try {
+        await getFriendsApi().removeFriend({ targetUid: friend.uid })
+        friendMessage.value = `已删除好友 ${friend.nickname}`
+        await loadFriends()
+      } catch (error) {
+        friendMessage.value = typeof explainSocialError === 'function' ? explainSocialError(error) : '删除失败'
+      } finally { friendBusy.value = false }
+    },
+  })
+}
+function openFriendStats(friend) {
+  if (!friend?.uid) return
+  uni.navigateTo({ url: `/pages/social/friend-stats?uid=${encodeURIComponent(friend.uid)}&name=${encodeURIComponent(friend.nickname || '')}` })
+}
 function refresh() {
   const session = getAuthSession()
   authenticated.value = session.authenticated
   sessionUser.value = { ...session.userInfo, _id: session.uid }
   nicknameInput.value = session.userInfo?.nickname || ''
+  void loadFriends()
 }
 function login() { uni.navigateTo({ url: `${UNI_ID_LOGIN_PATH}?uniIdRedirectUrl=${encodeURIComponent('/pages/profile/index')}` }) }
 function logout() {
@@ -189,6 +318,23 @@ onShow(() => { uni.hideTabBar({ animation: false }); refresh(); loadAi() })
 .picker-field:active { background: var(--mahjong-soft); }
 .ai-message { padding: 12rpx 16rpx; border-radius: 12rpx; background: #E4EFE2; color: var(--mahjong-felt); font-size: 23rpx; font-weight: 700; line-height: 1.5; animation: status-pop .24s cubic-bezier(.16, 1, .3, 1) both; }
 .nickname-editor { display: flex; flex-direction: column; gap: 12rpx; }
+.friends-card { background: linear-gradient(155deg, #FFFFFF, #F5F8F1); }
+.friends-head { display: flex; align-items: center; gap: 16rpx; }
+.friends-mark { display: flex; flex: none; align-items: center; justify-content: center; width: 64rpx; height: 64rpx; border-radius: 18rpx; background: linear-gradient(155deg, #E5B968, #C48B36); color: #163E2E; font-size: 28rpx; font-weight: 900; }
+.friend-add-row { display: flex; align-items: center; gap: 12rpx; }
+.friend-add-row .field { flex: 1; min-width: 0; }
+.friend-add-row button { width: auto; flex: none; min-height: 76rpx; padding: 0 24rpx; margin: 0; font-size: 24rpx; font-weight: 800; }
+.friend-group { display: flex; flex-direction: column; gap: 10rpx; padding-top: 8rpx; border-top: 1rpx solid var(--mahjong-line); }
+.friend-item { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; padding: 10rpx 0; }
+.friend-identity { display: flex; align-items: center; gap: 12rpx; flex: 1; min-width: 0; }
+.friend-avatar { display: flex; flex: none; align-items: center; justify-content: center; width: 60rpx; height: 60rpx; border-radius: 50%; background: var(--mahjong-felt); color: #fff; font-size: 24rpx; font-weight: 800; }
+.friend-copy { flex: 1; min-width: 0; }
+.friend-name, .friend-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.friend-name { color: var(--mahjong-ink); font-size: 26rpx; font-weight: 800; }
+.friend-sub { color: var(--mahjong-muted); font-size: 21rpx; margin-top: 2rpx; }
+.friend-actions { display: flex; align-items: center; gap: 8rpx; flex: none; }
+.friend-actions button { width: auto; min-height: 58rpx; padding: 0 18rpx; margin: 0; font-size: 22rpx; font-weight: 700; }
+.friend-remove-btn { color: var(--mahjong-danger); border-color: #E3C2BC; background: #FFF8F6; }
 @keyframes status-pop { from { opacity: 0; transform: translateY(4rpx); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .ai-message { animation: none; } .field { transition: none; } }
 </style>

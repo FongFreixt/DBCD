@@ -1,5 +1,24 @@
 <template>
-  <MahjongLandscapeTable :view="view ? { ...view, countdown } : null" :events="events" :legal-actions="view?.legalActions || []" :busy="busy || syncStatus !== 'connected' || Boolean(view?.paused)" @action="onAction">
+  <MahjongLandscapeTable
+    :view="view ? { ...view, countdown } : null"
+    :events="events"
+    :legal-actions="view?.legalActions || []"
+    :busy="busy || syncStatus !== 'connected' || Boolean(view?.paused)"
+    :chat-busy="chatBusy"
+    :invite-enabled="true"
+    :room-code="roomCode"
+    :friends="friends"
+    :friend-state-map="friendStateMap"
+    :friend-stats-modal="friendStatsModal"
+    @action="onAction"
+    @chat="onChat"
+    @add-friend="onAddFriend"
+    @accept-friend="onAcceptFriend"
+    @view-friend-stats="onViewFriendStats"
+    @close-friend-stats="friendStatsModal = null"
+    @invite-friend="onInviteFriend"
+    @open-invite-panel="refreshFriends"
+  >
     <template #tools><button @click="backToRoom">返回</button><button v-if="canHostControl" :disabled="busy || syncStatus !== 'connected'" @click="togglePause">{{ view?.paused ? '继续' : '暂停对局' }}</button><button v-if="canHostControl" class="danger-tool" :disabled="busy || syncStatus !== 'connected'" @click="confirmEndMatch">结束对局</button><button class="ai-tool" :disabled="aiBusy || Boolean(view?.paused)" @click="askAi">{{ aiBusy ? '分析中…' : 'AI 建议' }}</button></template>
     <template #paused-actions><button v-if="canHostControl" :disabled="busy || syncStatus !== 'connected'" @click="togglePause">继续对局</button><button v-if="canHostControl" class="danger-tool" :disabled="busy || syncStatus !== 'connected'" @click="confirmEndMatch">结束对局</button></template>
     <template #actions><button v-if="pendingAction" :disabled="busy || syncStatus !== 'connected' || Boolean(view?.paused)" @click="onAction(pendingAction.action)">重试未确认操作</button><button v-if="canRematch" :disabled="busy || syncStatus !== 'connected'" @click="rematch">再来一局</button></template>
@@ -14,13 +33,15 @@ import { getRoomApi } from '../../features/rooms/room-api.js'
 import { createRoomSession } from '../../features/rooms/room-session.js'
 import { requireAuth } from '../../features/auth/require-auth.js'
 import { getAuthSession } from '../../features/auth/session.js'
+import { getFriendsApi, explainSocialError } from '../../features/social/friends-api.js'
 import MahjongLandscapeTable from '../../components/MahjongLandscapeTable.vue'
 import { enterLandscape } from '../../features/games/landscape.js'
 import { tileLabel } from '../../features/games/tile-assets.js'
 import { aiDiscardAvailability, requestAiRecommendation } from '../../features/settings/ai-provider.js'
 
 const roomCode = ref(''), view = ref(null), events = ref([]), busy = ref(false), message = ref('')
-const aiBusy = ref(false), aiMessage = ref('')
+const aiBusy = ref(false), aiMessage = ref(''), chatBusy = ref(false)
+const friends = ref([]), friendStateMap = ref({}), friendStatsModal = ref(null)
 const isHost = computed(() => Boolean(view.value && view.value.hostUid === getAuthSession().uid))
 const canHostControl = computed(() => isHost.value && view.value?.phase !== 'finished')
 const canRematch = computed(() => isHost.value && view.value?.phase === 'finished')
@@ -83,6 +104,79 @@ function sync() {
 }
 function notifyError(title) {
   try { uni.showToast({ title, icon: 'none' }) } catch {}
+}
+function socialError(error) {
+  return typeof explainSocialError === 'function' ? explainSocialError(error) : explainActionError(error)
+}
+async function refreshFriends() {
+  if (typeof getFriendsApi !== 'function') return
+  try {
+    const data = await getFriendsApi().listFriends()
+    if (!active) return
+    friends.value = data?.friends || []
+    const map = {}
+    for (const item of data?.friends || []) map[item.uid] = 'accepted'
+    for (const item of data?.incoming || []) map[item.uid] = 'incoming'
+    for (const item of data?.outgoing || []) map[item.uid] = 'outgoing'
+    friendStateMap.value = map
+  } catch { /* Friend lookup is non-blocking during live matches. */ }
+}
+async function onChat(text) {
+  if (chatBusy.value || !active || syncStatus.value !== 'connected') return
+  const clean = String(text || '').trim()
+  if (!clean) return
+  chatBusy.value = true
+  try {
+    if (typeof session?.sendChat === 'function') {
+      await session.sendChat(clean)
+    } else if (typeof getRoomApi === 'function') {
+      await getRoomApi().sendChat({ roomCode: roomCode.value, text: clean, sinceSequence: session?.state.lastSequence || 0 })
+    }
+    sync()
+  } catch (error) {
+    const tip = socialError(error)
+    message.value = tip
+    notifyError(tip)
+  } finally {
+    chatBusy.value = false
+  }
+}
+async function onAddFriend({ uid: targetUid, name }) {
+  if (typeof getFriendsApi !== 'function' || !targetUid) return
+  try {
+    const res = await getFriendsApi().sendFriendRequest({ targetUid })
+    const nextMap = { ...friendStateMap.value }
+    nextMap[targetUid] = res?.status === 'accepted' ? 'accepted' : 'outgoing'
+    friendStateMap.value = nextMap
+    notifyError(res?.status === 'accepted' ? `已与 ${name || '牌友'} 成为好友` : `已向 ${name || '牌友'} 发送好友申请`)
+    void refreshFriends()
+  } catch (error) { notifyError(socialError(error)) }
+}
+async function onAcceptFriend({ uid: requesterUid, name }) {
+  if (typeof getFriendsApi !== 'function' || !requesterUid) return
+  try {
+    await getFriendsApi().respondFriendRequest({ requesterUid, accept: true })
+    friendStateMap.value = { ...friendStateMap.value, [requesterUid]: 'accepted' }
+    notifyError(`已同意 ${name || '牌友'} 的好友申请`)
+    void refreshFriends()
+  } catch (error) { notifyError(socialError(error)) }
+}
+async function onViewFriendStats({ uid: targetUid, name, avatarUrl }) {
+  if (typeof getFriendsApi !== 'function' || !targetUid) return
+  friendStatsModal.value = { loading: true, error: '', name, avatarUrl, data: null }
+  try {
+    const data = await getFriendsApi().getFriendStats({ targetUid })
+    if (friendStatsModal.value) friendStatsModal.value = { loading: false, error: '', name, avatarUrl, data }
+  } catch (error) {
+    if (friendStatsModal.value) friendStatsModal.value = { loading: false, error: socialError(error), name, avatarUrl, data: null }
+  }
+}
+async function onInviteFriend(friend) {
+  if (typeof getFriendsApi !== 'function' || !friend?.uid || !roomCode.value) return
+  try {
+    const res = await getFriendsApi().inviteFriend({ roomCode: roomCode.value, targetUid: friend.uid })
+    notifyError(res?.canTakeoverBot ? `已邀请 ${friend.nickname}，接受后将接管人机入桌` : `已向 ${friend.nickname} 发送房间邀请`)
+  } catch (error) { notifyError(socialError(error)) }
 }
 async function onAction(action) {
   if (busy.value || !active || syncStatus.value !== 'connected') return
@@ -155,6 +249,7 @@ onShow(async () => {
     clearInterval(timer)
     timer = setInterval(sync, 250)
     await session.connect(roomCode.value)
+    void refreshFriends()
   } catch { if (active && token === generation) { message.value = '对局连接失败，请返回房间重试或重新登录'; restoreLandscape() } }
   finally { if (active && token === generation) sync() }
 })
