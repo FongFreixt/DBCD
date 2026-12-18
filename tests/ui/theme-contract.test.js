@@ -7,19 +7,24 @@ describe('川江竹影 UI 合同', () => {
   it('defines the approved shared palette in app and uni-app theme tokens', () => {
     const app = read('../../src/App.vue')
     const uni = read('../../src/uni.scss')
+    const designDoc = read('../../DESIGN.md')
     for (const token of [
-      '--mahjong-mist: #EDF3EC',
-      '--mahjong-felt: #195D43',
-      '--mahjong-bamboo: #91A96E',
-      '--mahjong-ivory: #FFFCF5',
-      '--mahjong-ink: #23372D',
-      '--mahjong-cinnabar: #B94D42',
+      '--jade-house: #123B2B',
+      '--mahjong-felt: #175940',
+      '--jade-action: #1D6E50',
+      '--mahjong-mist: #F4F1EA',
+      '--mahjong-ceramic: #ECE7DC',
+      '--mahjong-ivory: #FFFDF9',
+      '--mahjong-bamboo: #8EA86C',
+      '--mahjong-ink: #1E2B24',
+      '--mahjong-cinnabar: #B84237',
     ]) expect(app).toContain(token)
-    expect(app).toContain('--mahjong-primary: var(--mahjong-felt)')
+    expect(app).toContain('--mahjong-primary: var(--jade-action)')
     expect(app).toContain('--mahjong-surface: var(--mahjong-ivory)')
-    expect(uni).toContain('$uni-color-primary: #195D43')
-    expect(uni).toContain('$uni-color-warning: #91A96E')
-    expect(uni).toContain('$uni-color-error: #B94D42')
+    expect(uni).toContain('$uni-color-primary: #1D6E50')
+    expect(uni).toContain('$uni-color-warning: #C8963E')
+    expect(uni).toContain('$uni-color-error: #B84237')
+    expect(designDoc).toContain('ChuanMa Tea-House Jade & Parchment')
   })
 
   it('keeps the confirmed task pages attached to the shared theme', () => {

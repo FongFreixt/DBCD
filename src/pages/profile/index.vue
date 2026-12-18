@@ -2,21 +2,34 @@
   <view class="page">
     <view class="page-intro"><text class="heading">我的</text><text class="hint intro-hint">账号和牌桌辅助</text></view>
     <view class="card account-card">
-      <view class="card-heading"><view class="avatar-mark"><cloud-image v-if="avatarUrl" :src="avatarUrl" width="76rpx" height="76rpx" /><text v-else>{{ authenticated ? (userInfo.nickname || '牌').slice(0, 1) : '牌' }}</text><view v-if="!avatarUrl" class="avatar-leaf"></view></view><view class="account-copy"><text class="name">{{ authenticated ? (userInfo.nickname || '已登录用户') : '欢迎回来' }}</text><text class="account-subtitle">{{ authenticated ? '牌桌昵称' : '登录后开始记录牌局' }}</text></view><view v-if="authenticated" class="status-tag">已登录</view></view>
-      <template v-if="authenticated">
-        <text class="hint">用户名：{{ userInfo.username || '旧账号' }}</text>
-        <view class="nickname-editor">
-          <input v-model="nicknameInput" class="field" maxlength="20" :disabled="savingNickname" placeholder="修改牌桌昵称（2–20 个字符）" />
-          <button size="mini" :loading="savingNickname" :disabled="savingNickname || nicknameInput.trim().length < 2" @click="saveNickname">保存昵称</button>
+      <view class="card-heading" :class="{ signed: authenticated }">
+        <view class="avatar-mark"><cloud-image v-if="avatarUrl" :src="avatarUrl" width="84rpx" height="84rpx" /><text v-else>{{ authenticated ? (userInfo.nickname || '牌').slice(0, 1) : '牌' }}</text><view v-if="!avatarUrl" class="avatar-leaf"></view></view>
+        <view class="account-copy">
+          <text class="name">{{ authenticated ? (userInfo.nickname || '已登录用户') : '欢迎回来' }}</text>
+          <text class="account-subtitle">{{ authenticated ? `@${userInfo.username || '旧账号'} · 牌桌档案` : '登录后开始记录牌局' }}</text>
         </view>
-        <text v-if="nicknameMessage" class="hint" role="status">{{ nicknameMessage }}</text>
-        <button size="mini" :loading="uploadingAvatar" :disabled="uploadingAvatar" @click="chooseAvatar">{{ avatarUrl ? '更换头像' : '上传头像' }}</button>
-        <text v-if="avatarMessage" class="hint" role="status">{{ avatarMessage }}</text>
-        <button size="mini" :disabled="loggingOut" :loading="loggingOut" @click="logout">退出登录</button>
+        <view v-if="authenticated" class="status-tag">已登录</view>
+      </view>
+      <template v-if="authenticated">
+        <view class="account-body">
+          <text class="field-label">牌桌昵称</text>
+          <view class="nickname-editor">
+            <input v-model="nicknameInput" class="field" maxlength="20" :disabled="savingNickname" placeholder="修改牌桌昵称（2–20 个字符）" />
+            <button size="mini" type="primary" :loading="savingNickname" :disabled="savingNickname || nicknameInput.trim().length < 2" @click="saveNickname">保存昵称</button>
+          </view>
+          <text v-if="nicknameMessage" class="ai-message" role="status">{{ nicknameMessage }}</text>
+          <view class="account-action-row">
+            <button size="mini" class="utility-btn" :loading="uploadingAvatar" :disabled="uploadingAvatar" @click="chooseAvatar">{{ avatarUrl ? '更换头像' : '上传头像' }}</button>
+            <button size="mini" class="utility-btn logout-btn" :disabled="loggingOut" :loading="loggingOut" @click="logout">退出登录</button>
+          </view>
+          <text v-if="avatarMessage" class="ai-message" role="status">{{ avatarMessage }}</text>
+        </view>
       </template>
       <template v-else>
-        <text class="hint">登录后可创建牌局并查看个人统计。</text>
-        <button type="primary" @click="login">账号密码登录</button>
+        <view class="account-body">
+          <text class="hint">登录后可创建牌局、添加好友并查看个人统计。</text>
+          <button type="primary" @click="login">账号密码登录</button>
+        </view>
       </template>
     </view>
     <view v-if="authenticated" class="card friends-card">
@@ -295,46 +308,57 @@ onShow(() => { uni.hideTabBar({ animation: false }); refresh(); loadAi() })
 <style scoped>
 .page { max-width: 960rpx; margin: 0 auto; padding: 42rpx 28rpx 176rpx; }
 .page-intro { margin: 6rpx 0 26rpx; }
-.heading { display: block; color: var(--mahjong-text); font-size: 48rpx; font-weight: 800; letter-spacing: -0.02em; }
+.heading { display: block; color: var(--mahjong-ink); font-family: var(--mahjong-serif); font-size: 50rpx; font-weight: 800; letter-spacing: -0.02em; }
 .intro-hint { margin: 8rpx 0 0; }
-.card { display: flex; flex-direction: column; gap: 18rpx; margin: 18rpx 0; padding: 28rpx; background: var(--mahjong-surface); border: 1rpx solid var(--mahjong-line); border-radius: 26rpx; box-shadow: var(--mahjong-shadow); }
-.card-heading, .ai-heading { display: flex; align-items: center; gap: 16rpx; }
-.avatar-mark, .ai-mark { position: relative; display: flex; align-items: center; justify-content: center; flex: none; width: 76rpx; height: 76rpx; overflow: hidden; color: #fff; background: linear-gradient(155deg, #217353, var(--mahjong-felt)); border: 1rpx solid rgba(255, 255, 255, .22); border-radius: 24rpx; font-size: 32rpx; font-weight: 800; box-shadow: inset 0 0 0 5rpx rgba(255, 255, 255, .08); }
-.avatar-leaf, .ai-spark { position: absolute; top: 8rpx; right: 8rpx; width: 19rpx; height: 9rpx; background: var(--mahjong-bamboo); border-radius: 100% 0 100% 0; transform: rotate(-25deg); }
-.account-copy { flex: 1; }
-.account-subtitle { display: block; margin-top: 5rpx; color: var(--mahjong-muted); font-size: 22rpx; }
+.card { display: flex; flex-direction: column; gap: 18rpx; margin: 20rpx 0; padding: 28rpx; background: var(--mahjong-surface); border: 1rpx solid var(--mahjong-line); border-radius: 26rpx; box-shadow: var(--mahjong-shadow); }
+.account-card { padding: 0; overflow: hidden; gap: 0; }
+.card-heading { display: flex; align-items: center; gap: 16rpx; padding: 28rpx; }
+.card-heading.signed { background: linear-gradient(145deg, #103526, #174E39 72%, #1D5E45); border-bottom: 1rpx solid rgba(223, 200, 150, .28); }
+.card-heading.signed .name { color: #FFFDF9; font-family: var(--mahjong-serif); font-size: 34rpx; }
+.card-heading.signed .account-subtitle { color: #CDE0D4; }
+.card-heading.signed .status-tag { background: rgba(245, 214, 142, .18); color: #F5D68E; border: 1rpx solid rgba(245, 214, 142, .35); }
+.account-body { display: flex; flex-direction: column; gap: 16rpx; padding: 26rpx 28rpx 28rpx; }
+.ai-heading { display: flex; align-items: center; gap: 16rpx; margin-bottom: 2rpx; }
+.avatar-mark, .ai-mark { position: relative; display: flex; align-items: center; justify-content: center; flex: none; width: 84rpx; height: 84rpx; overflow: hidden; color: #FFFDF9; background: linear-gradient(155deg, #217D5B, var(--jade-house)); border: 1.5rpx solid rgba(245, 214, 142, .45); border-radius: 50%; font-size: 34rpx; font-weight: 800; box-shadow: 0 6rpx 16rpx rgba(10, 34, 24, .22); }
+.avatar-leaf, .ai-spark { position: absolute; top: 8rpx; right: 8rpx; width: 16rpx; height: 8rpx; background: var(--mahjong-bamboo); border-radius: 100% 0 100% 0; transform: rotate(-25deg); }
+.account-copy { flex: 1; min-width: 0; }
+.account-subtitle { display: block; margin-top: 5rpx; color: var(--mahjong-muted); font-size: 22rpx; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name { display: block; color: var(--mahjong-ink); font-size: 30rpx; font-weight: 800; }
-.status-tag { padding: 8rpx 16rpx; color: var(--mahjong-primary-dark); background: var(--mahjong-soft); border-radius: 999rpx; font-size: 21rpx; font-weight: 700; }
+.status-tag { flex: none; padding: 7rpx 16rpx; color: var(--jade-action-dark); background: var(--jade-wash); border-radius: 999rpx; font-size: 22rpx; font-weight: 700; font-variant-numeric: tabular-nums; }
 .hint { color: var(--mahjong-muted); font-size: 24rpx; line-height: 1.6; }
 .card button { width: 100%; margin-top: 2rpx; }
-.ai-card { background: linear-gradient(145deg, var(--mahjong-ivory), #EEF4EB); }
-.ai-heading { margin-bottom: 2rpx; }
-.ai-mark { width: 64rpx; height: 64rpx; color: #fff; background: linear-gradient(155deg, #217353, var(--mahjong-felt)); border-radius: 18rpx; font-size: 21rpx; letter-spacing: 1rpx; }
+.nickname-editor { display: flex; align-items: center; gap: 12rpx; }
+.nickname-editor .field { flex: 1; min-width: 0; }
+.nickname-editor button { width: auto; flex: none; min-height: 82rpx; padding: 0 26rpx; margin: 0; font-size: 24rpx; font-weight: 800; }
+.account-action-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14rpx; margin-top: 2rpx; }
+.utility-btn { width: 100%; min-height: 78rpx; margin: 0; font-size: 24rpx; font-weight: 700; color: var(--jade-brand); border-color: #CBD5CC; background: var(--mahjong-surface); }
+.logout-btn { color: var(--mahjong-danger); border-color: #E5C1BC; background: var(--mahjong-danger-wash); }
+.ai-card { background: var(--mahjong-surface); }
+.ai-mark { width: 68rpx; height: 68rpx; color: #FFFDF9; background: linear-gradient(155deg, #217D5B, var(--jade-house)); border-radius: 20rpx; font-size: 22rpx; letter-spacing: 1rpx; border-color: transparent; }
 .ai-spark { top: 7rpx; right: 7rpx; width: 14rpx; height: 7rpx; }
-.card-caption { display: block; margin-top: 5rpx; color: var(--mahjong-muted); font-size: 22rpx; }
-.field-label { color: var(--mahjong-ink); font-size: 23rpx; font-weight: 700; }
-.field { box-sizing: border-box; width: 100%; min-height: 82rpx; padding: 18rpx 20rpx; border: 1rpx solid var(--mahjong-line); border-radius: 14rpx; background: #FFFFFF; font-size: 25rpx; transition: border-color .18s ease, box-shadow .18s ease; }
+.card-caption { display: block; margin-top: 5rpx; color: var(--mahjong-muted); font-size: 23rpx; }
+.field-label { color: var(--mahjong-ink); font-size: 24rpx; font-weight: 700; }
+.field { box-sizing: border-box; width: 100%; min-height: 84rpx; padding: 18rpx 22rpx; border: 1rpx solid #DDD6C8; border-radius: 16rpx; background: var(--mahjong-input-bg); font-size: 26rpx; transition: border-color .18s ease, box-shadow .18s ease, background .18s ease; }
 .picker-field { color: var(--mahjong-felt); font-weight: 700; }
-.picker-field:active { background: var(--mahjong-soft); }
-.ai-message { padding: 12rpx 16rpx; border-radius: 12rpx; background: #E4EFE2; color: var(--mahjong-felt); font-size: 23rpx; font-weight: 700; line-height: 1.5; animation: status-pop .24s cubic-bezier(.16, 1, .3, 1) both; }
-.nickname-editor { display: flex; flex-direction: column; gap: 12rpx; }
-.friends-card { background: linear-gradient(155deg, #FFFFFF, #F5F8F1); }
+.picker-field:active { background: var(--mahjong-ceramic); }
+.ai-message { padding: 14rpx 18rpx; border-radius: 14rpx; background: var(--jade-wash); color: var(--mahjong-felt); font-size: 24rpx; font-weight: 700; line-height: 1.5; animation: status-pop .24s cubic-bezier(.16, 1, .3, 1) both; }
+.friends-card { background: var(--mahjong-surface); }
 .friends-head { display: flex; align-items: center; gap: 16rpx; }
-.friends-mark { display: flex; flex: none; align-items: center; justify-content: center; width: 64rpx; height: 64rpx; border-radius: 18rpx; background: linear-gradient(155deg, #E5B968, #C48B36); color: #163E2E; font-size: 28rpx; font-weight: 900; }
+.friends-mark { display: flex; flex: none; align-items: center; justify-content: center; width: 68rpx; height: 68rpx; border-radius: 20rpx; background: linear-gradient(155deg, #EBC06F, #C8963E); color: var(--jade-house); font-family: var(--mahjong-serif); font-size: 30rpx; font-weight: 900; }
 .friend-add-row { display: flex; align-items: center; gap: 12rpx; }
 .friend-add-row .field { flex: 1; min-width: 0; }
-.friend-add-row button { width: auto; flex: none; min-height: 76rpx; padding: 0 24rpx; margin: 0; font-size: 24rpx; font-weight: 800; }
-.friend-group { display: flex; flex-direction: column; gap: 10rpx; padding-top: 8rpx; border-top: 1rpx solid var(--mahjong-line); }
+.friend-add-row button { width: auto; flex: none; min-height: 82rpx; padding: 0 26rpx; margin: 0; font-size: 24rpx; font-weight: 800; }
+.friend-group { display: flex; flex-direction: column; gap: 10rpx; padding-top: 12rpx; border-top: 1rpx solid var(--mahjong-line); }
 .friend-item { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; padding: 10rpx 0; }
 .friend-identity { display: flex; align-items: center; gap: 12rpx; flex: 1; min-width: 0; }
-.friend-avatar { display: flex; flex: none; align-items: center; justify-content: center; width: 60rpx; height: 60rpx; border-radius: 50%; background: var(--mahjong-felt); color: #fff; font-size: 24rpx; font-weight: 800; }
+.friend-avatar { display: flex; flex: none; align-items: center; justify-content: center; width: 62rpx; height: 62rpx; border-radius: 50%; background: var(--jade-brand); color: #FFFDF9; font-size: 25rpx; font-weight: 800; }
 .friend-copy { flex: 1; min-width: 0; }
 .friend-name, .friend-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.friend-name { color: var(--mahjong-ink); font-size: 26rpx; font-weight: 800; }
-.friend-sub { color: var(--mahjong-muted); font-size: 21rpx; margin-top: 2rpx; }
+.friend-name { color: var(--mahjong-ink); font-size: 27rpx; font-weight: 800; }
+.friend-sub { color: var(--mahjong-muted); font-size: 22rpx; margin-top: 2rpx; }
 .friend-actions { display: flex; align-items: center; gap: 8rpx; flex: none; }
-.friend-actions button { width: auto; min-height: 58rpx; padding: 0 18rpx; margin: 0; font-size: 22rpx; font-weight: 700; }
-.friend-remove-btn { color: var(--mahjong-danger); border-color: #E3C2BC; background: #FFF8F6; }
+.friend-actions button { width: auto; min-height: 60rpx; padding: 0 20rpx; margin: 0; font-size: 22rpx; font-weight: 700; }
+.friend-remove-btn { color: var(--mahjong-danger); border-color: #E5C1BC; background: var(--mahjong-danger-wash); }
 @keyframes status-pop { from { opacity: 0; transform: translateY(4rpx); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .ai-message { animation: none; } .field { transition: none; } }
 </style>

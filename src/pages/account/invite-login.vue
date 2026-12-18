@@ -68,17 +68,17 @@ function goBack() { uni.navigateBack({ delta: 1 }) }
 </script>
 
 <style scoped>
-.page { min-height: 100vh; box-sizing: border-box; padding: 78rpx 38rpx 60rpx; background: radial-gradient(ellipse at 50% 0%, #dcebdc, transparent 52%), var(--mahjong-bg); }
-.top-mark { display: grid; place-items: center; width: 76rpx; height: 76rpx; margin-bottom: 28rpx; color: #fff; background: var(--mahjong-felt); border-radius: 25rpx 25rpx 25rpx 8rpx; font-size: 36rpx; font-weight: 900; }
-.eyebrow { display: block; color: var(--mahjong-primary); font-size: 19rpx; letter-spacing: 2rpx; font-weight: 800; }
-.title { display: block; margin-top: 66rpx; color: var(--mahjong-ink); font-size: 50rpx; font-weight: 900; }
-.subtitle { display: block; margin-top: 12rpx; color: var(--mahjong-muted); font-size: 25rpx; }
-.form-card { display: flex; flex-direction: column; gap: 18rpx; margin-top: 38rpx; padding: 30rpx; background: var(--mahjong-surface); border: 1rpx solid var(--mahjong-line); border-radius: 26rpx; box-shadow: var(--mahjong-shadow); }
-.label { color: var(--mahjong-ink); font-size: 23rpx; font-weight: 800; }
-.code-input { box-sizing: border-box; width: 100%; height: 94rpx; padding: 0 22rpx; color: var(--mahjong-ink); background: #f6f8f3; border: 1rpx solid var(--mahjong-line); border-radius: 14rpx; font-family: monospace; font-size: 28rpx; letter-spacing: 2rpx; }
-.placeholder { color: #9aa79e; font-size: 25rpx; letter-spacing: 0; }
-.tip { color: var(--mahjong-muted); font-size: 21rpx; line-height: 1.55; }
-.error { color: var(--mahjong-danger); font-size: 22rpx; }
-.form-card button { width: 100%; margin-top: 7rpx; }
-.back { display: block; margin-top: 35rpx; color: var(--mahjong-primary); font-size: 23rpx; text-align: center; }
+.page { min-height: 100vh; max-width: 820rpx; margin: 0 auto; box-sizing: border-box; padding: 78rpx 38rpx 60rpx; background: radial-gradient(ellipse at 50% 0%, #EAE3D4, transparent 58%), var(--mahjong-bg); }
+.top-mark { display: grid; place-items: center; width: 76rpx; height: 76rpx; margin-bottom: 28rpx; color: #F5D898; background: linear-gradient(155deg, #1E6A4D, var(--jade-house)); border-radius: 24rpx 24rpx 24rpx 8rpx; font-size: 36rpx; font-weight: 900; box-shadow: 0 10rpx 22rpx rgba(18, 59, 43, .22); }
+.eyebrow { display: block; color: var(--jade-brand); font-size: 21rpx; letter-spacing: 2.5rpx; font-weight: 800; }
+.title { display: block; margin-top: 52rpx; color: var(--mahjong-ink); font-family: var(--mahjong-serif); font-size: 52rpx; font-weight: 800; letter-spacing: -0.02em; }
+.subtitle { display: block; margin-top: 12rpx; color: var(--mahjong-muted); font-size: 26rpx; }
+.form-card { display: flex; flex-direction: column; gap: 18rpx; margin-top: 36rpx; padding: 34rpx 32rpx; background: var(--mahjong-surface); border: 1rpx solid var(--mahjong-line); border-radius: 26rpx; box-shadow: var(--mahjong-shadow); }
+.label { color: var(--mahjong-ink); font-size: 24rpx; font-weight: 700; }
+.code-input { box-sizing: border-box; width: 100%; height: 90rpx; padding: 0 22rpx; color: var(--mahjong-ink); background: var(--mahjong-input-bg); border: 1rpx solid #DDD6C8; border-radius: 16rpx; font-family: ui-monospace, monospace; font-size: 28rpx; letter-spacing: 2rpx; }
+.placeholder { color: #8F9992; font-size: 25rpx; letter-spacing: 0; }
+.tip { color: var(--mahjong-muted); font-size: 23rpx; line-height: 1.55; }
+.error { padding: 14rpx 18rpx; border-radius: 14rpx; background: var(--mahjong-danger-wash); border: 1rpx solid rgba(184, 66, 55, .28); color: var(--mahjong-danger); font-size: 23rpx; }
+.form-card button { width: 100%; min-height: 92rpx; margin-top: 7rpx; font-weight: 800; }
+.back { display: block; margin-top: 35rpx; color: var(--jade-brand); font-size: 24rpx; font-weight: 700; text-align: center; }
 </style>

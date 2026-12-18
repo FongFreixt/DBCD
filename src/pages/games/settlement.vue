@@ -47,37 +47,43 @@ async function confirm() {
 </script>
 
 <style scoped>
-.page { padding: 34rpx 28rpx 150rpx; }
-.heading { display: block; color: var(--mahjong-ink); font-size: 42rpx; font-weight: 800; }
-.hint { display: block; margin: 16rpx 0 24rpx; color: var(--mahjong-muted); font-size: 24rpx; line-height: 1.55; }
-.review-banner { display: flex; align-items: center; gap: 15rpx; margin: 18rpx 0 22rpx; padding: 20rpx; color: #fff; background: var(--mahjong-felt); border-radius: 20rpx; }
-.banner-seal { display: flex; align-items: center; justify-content: center; flex: none; width: 58rpx; height: 58rpx; color: var(--mahjong-felt); background: var(--mahjong-ivory); border-radius: 19rpx; font-size: 28rpx; font-weight: 850; }
+.page { max-width: 960rpx; margin: 0 auto; padding: 36rpx 28rpx 120rpx; }
+.heading { display: block; color: var(--mahjong-ink); font-family: var(--mahjong-serif); font-size: 46rpx; font-weight: 800; letter-spacing: -0.02em; }
+.hint { display: block; margin: 16rpx 0 24rpx; color: var(--mahjong-muted); font-size: 25rpx; line-height: 1.55; }
+.review-banner { display: flex; align-items: center; gap: 16rpx; margin: 20rpx 0 24rpx; padding: 24rpx 26rpx; color: #FAF5E8; background: linear-gradient(145deg, #103526, #174E39 72%, #1D5E45); border: 1rpx solid rgba(223, 200, 150, .34); border-radius: 26rpx; box-shadow: var(--mahjong-shadow-hero); }
+.banner-seal { display: flex; align-items: center; justify-content: center; flex: none; width: 62rpx; height: 62rpx; color: var(--jade-house); background: linear-gradient(155deg, #F7EBD2, #E2CE9F); border-radius: 20rpx; font-family: var(--mahjong-serif); font-size: 30rpx; font-weight: 900; }
 .banner-title, .banner-copy { display: block; }
-.banner-title { font-size: 26rpx; font-weight: 800; }
-.banner-copy { margin-top: 5rpx; color: rgba(255,255,255,.76); font-size: 19rpx; }
-.score-card { margin: 14rpx 0; padding: 22rpx; background: var(--mahjong-surface); border: 1rpx solid var(--mahjong-line); border-radius: 21rpx; box-shadow: var(--mahjong-shadow); }
-.player-head { display: flex; align-items: center; gap: 11rpx; }
-.seat-mark { display: flex; align-items: center; justify-content: center; width: 45rpx; height: 45rpx; color: var(--mahjong-felt); background: #E4EDE1; border-radius: 15rpx; font-size: 21rpx; font-weight: 850; }
-.player-name { flex: 1; color: var(--mahjong-ink); font-size: 26rpx; font-weight: 800; }
-.auto-tag { padding: 6rpx 10rpx; color: var(--mahjong-felt); background: #ECF2E9; border-radius: 20rpx; font-size: 18rpx; }
-.win-details { margin-top: 17rpx; padding: 3rpx 14rpx; background: #F4F6EF; border-radius: 14rpx; }
-.win-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8rpx; padding: 12rpx 0; border-bottom: 1rpx solid var(--mahjong-line); }
+.banner-title { font-size: 28rpx; font-weight: 800; color: #FFFDF9; }
+.banner-copy { margin-top: 6rpx; color: #CFE0D5; font-size: 22rpx; }
+.score-card { margin: 16rpx 0; padding: 26rpx 28rpx; background: var(--mahjong-surface); border: 1rpx solid var(--mahjong-line); border-radius: 26rpx; box-shadow: var(--mahjong-shadow); }
+.player-head { display: flex; align-items: center; gap: 12rpx; }
+.seat-mark { display: flex; align-items: center; justify-content: center; width: 48rpx; height: 48rpx; color: var(--mahjong-felt); background: var(--jade-wash); border-radius: 50%; font-size: 23rpx; font-weight: 800; }
+.player-name { flex: 1; color: var(--mahjong-ink); font-size: 28rpx; font-weight: 800; }
+.auto-tag { padding: 6rpx 14rpx; color: var(--mahjong-felt); background: var(--jade-wash); border-radius: 999rpx; font-size: 21rpx; font-weight: 700; }
+.win-details { margin-top: 18rpx; padding: 4rpx 18rpx; background: var(--mahjong-ceramic); border-radius: 16rpx; }
+.win-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10rpx; padding: 12rpx 0; border-bottom: 1rpx solid var(--mahjong-line); }
 .win-row:last-child { border-bottom: 0; }
-.pattern-name { color: var(--mahjong-ink); font-size: 21rpx; font-weight: 700; }
-.fan-total { padding: 3rpx 8rpx; color: var(--mahjong-cinnabar); background: #F8E9E4; border-radius: 10rpx; font-size: 18rpx; font-weight: 700; }
-.win-meta { flex-basis: 100%; color: var(--mahjong-muted); font-size: 18rpx; }
+.pattern-name { color: var(--mahjong-ink); font-size: 24rpx; font-weight: 800; }
+.fan-total { padding: 3rpx 12rpx; color: #63410B; background: #EFE0BE; border-radius: 999rpx; font-size: 21rpx; font-weight: 800; font-variant-numeric: tabular-nums; }
+.win-meta { flex-basis: 100%; color: var(--mahjong-muted); font-size: 22rpx; font-variant-numeric: tabular-nums; }
 .score-values { display: flex; align-items: center; justify-content: space-between; margin-top: 18rpx; padding-top: 16rpx; border-top: 1rpx solid var(--mahjong-line); }
 .score-values > view { display: flex; flex-direction: column; gap: 4rpx; }
-.score-label { color: var(--mahjong-muted); font-size: 19rpx; }
-.score-number { color: var(--mahjong-ink); font-size: 29rpx; font-weight: 850; }
+.score-label { color: var(--mahjong-muted); font-size: 22rpx; }
+.score-number { color: var(--mahjong-ink); font-size: 32rpx; font-weight: 900; font-variant-numeric: tabular-nums; }
 .final-value { text-align: right; }
 .final-value .score-number { color: var(--mahjong-felt); }
 .equals { color: var(--mahjong-bamboo); font-size: 28rpx; }
-.side-scores { display: flex; justify-content: space-between; margin-top: 13rpx; padding: 12rpx; color: var(--mahjong-muted); background: #F6F5EE; border-radius: 12rpx; font-size: 20rpx; }
-.side-value { margin-left: 5rpx; color: var(--mahjong-ink); font-weight: 750; }
-.record-list { margin-top: 16rpx; padding-top: 14rpx; border-top: 1rpx solid var(--mahjong-line); }.record-heading { display: block; margin-bottom: 6rpx; color: var(--mahjong-ink); font-size: 23rpx; font-weight: 800; }.record-row { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; padding: 10rpx 0; color: var(--mahjong-muted); font-size: 20rpx; line-height: 1.5; }.record-row text:last-child { flex: none; font-size: 23rpx; font-weight: 800; }.credit { color: var(--mahjong-felt); }.debit { color: var(--mahjong-cinnabar); }.record-empty { color: var(--mahjong-muted); font-size: 20rpx; }
-.score-total { display: flex; flex-direction: column; align-items: center; gap: 3rpx; margin: 22rpx 0; padding: 20rpx; color: #fff; background: var(--mahjong-felt); border-radius: 20rpx; font-size: 21rpx; }
-.total-number { font-size: 38rpx; font-weight: 850; }
-.total-note { color: rgba(255,255,255,.75); font-size: 19rpx; }
-.page > button { width: 100%; }
+.side-scores { display: flex; justify-content: space-between; margin-top: 14rpx; padding: 14rpx 18rpx; color: var(--mahjong-muted); background: var(--mahjong-ceramic); border-radius: 14rpx; font-size: 23rpx; font-variant-numeric: tabular-nums; }
+.side-value { margin-left: 6rpx; color: var(--mahjong-ink); font-weight: 800; }
+.record-list { margin-top: 16rpx; padding-top: 14rpx; border-top: 1rpx solid var(--mahjong-line); }
+.record-heading { display: block; margin-bottom: 8rpx; color: var(--mahjong-ink); font-size: 25rpx; font-weight: 800; }
+.record-row { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; padding: 10rpx 0; color: var(--mahjong-muted); font-size: 23rpx; line-height: 1.5; }
+.record-row text:last-child { flex: none; font-size: 25rpx; font-weight: 800; font-variant-numeric: tabular-nums; }
+.credit { color: var(--mahjong-felt); }
+.debit { color: var(--mahjong-cinnabar); }
+.record-empty { color: var(--mahjong-muted); font-size: 23rpx; }
+.score-total { display: flex; flex-direction: column; align-items: center; gap: 6rpx; margin: 24rpx 0; padding: 26rpx; color: #FAF5E8; background: linear-gradient(145deg, #103526, #174E39 72%, #1D5E45); border: 1rpx solid rgba(223, 200, 150, .34); border-radius: 26rpx; box-shadow: var(--mahjong-shadow-hero); font-size: 23rpx; }
+.total-number { font-size: 44rpx; font-weight: 900; color: #F5D68E; font-variant-numeric: tabular-nums; }
+.total-note { color: #CFE0D5; font-size: 22rpx; }
+.page > button { width: 100%; min-height: 96rpx; font-size: 29rpx; font-weight: 800; }
 </style>

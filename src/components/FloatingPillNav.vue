@@ -41,12 +41,12 @@ function open(path) { if (path !== props.active) uni.switchTab({ url: `/${path}`
   width: calc(100vw - 28px);
   max-width: 480px;
   padding: 6px;
-  border: 1px solid rgba(255, 255, 255, .86);
+  border: 1px solid rgba(226, 220, 207, .92);
   border-radius: 999px;
-  background: rgba(255, 252, 245, .92);
-  -webkit-backdrop-filter: blur(20px) saturate(1.2);
-  backdrop-filter: blur(20px) saturate(1.2);
-  box-shadow: 0 14px 36px rgba(18, 56, 39, .18), 0 2px 8px rgba(18, 56, 39, .08);
+  background: rgba(255, 253, 249, .92);
+  -webkit-backdrop-filter: blur(22px) saturate(1.25);
+  backdrop-filter: blur(22px) saturate(1.25);
+  box-shadow: 0 14px 36px rgba(16, 48, 34, .16), 0 2px 8px rgba(16, 48, 34, .06), inset 0 1px 0 rgba(255, 255, 255, .9);
   transform: translateX(-50%);
 }
 .brand {
@@ -58,13 +58,13 @@ function open(path) { if (path !== props.active) uni.switchTab({ url: `/${path}`
   height: 32px;
   margin-left: 4px;
   color: #F4D591;
-  background: linear-gradient(155deg, #217353, #134A35);
+  background: linear-gradient(155deg, #1E6A4D, #123B2B);
   border-radius: 50%;
   font-size: 16px;
   font-weight: 900;
-  box-shadow: inset 0 1px 0 rgba(255, 244, 211, .28);
+  box-shadow: inset 0 1px 0 rgba(255, 244, 211, .32);
 }
-.divider { flex: none; width: 1px; height: 24px; margin: 0 3px; background: #D6E1D3; }
+.divider { flex: none; width: 1px; height: 22px; margin: 0 3px; background: #E2DCCF; }
 .nav-links { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); flex: 1; min-width: 0; align-items: center; }
 .nav-indicator {
   position: absolute;
@@ -73,8 +73,8 @@ function open(path) { if (path !== props.active) uni.switchTab({ url: `/${path}`
   left: 2px;
   width: calc(25% - 4px);
   border-radius: 28px;
-  background: linear-gradient(155deg, #2D815E, #16523B);
-  box-shadow: 0 6px 14px rgba(22, 82, 59, .26), inset 0 1px 0 rgba(255, 244, 211, .32);
+  background: linear-gradient(155deg, #217D5B, #175940);
+  box-shadow: 0 6px 14px rgba(18, 59, 43, .24), inset 0 1px 0 rgba(255, 248, 225, .28);
   transform: translateX(calc(var(--active-index, 0) * (100% + 4px)));
   transition: transform .32s cubic-bezier(.16, 1, .3, 1);
   pointer-events: none;

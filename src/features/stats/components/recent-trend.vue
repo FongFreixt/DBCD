@@ -13,19 +13,19 @@ defineProps({ items: { type: Array, required: true } })
 </script>
 
 <style scoped>
-.trend { margin: 14rpx 0 32rpx; padding: 20rpx; color: var(--mahjong-ink); background: var(--mahjong-surface); border: 1rpx solid var(--mahjong-line); border-radius: 20rpx; box-shadow: var(--mahjong-shadow); }
+.trend { margin: 16rpx 0 30rpx; padding: 24rpx 26rpx; color: var(--mahjong-ink); background: var(--mahjong-surface); border: 1rpx solid var(--mahjong-line); border-radius: 24rpx; box-shadow: var(--mahjong-shadow); }
 .trend-head { display: flex; align-items: baseline; justify-content: space-between; }
-.title { color: var(--mahjong-ink); font-size: 23rpx; font-weight: 800; }
-.trend-caption { color: var(--mahjong-muted); font-size: 18rpx; }
-.trend-rail { display: flex; align-items: stretch; gap: 5rpx; height: 142rpx; margin-top: 14rpx; padding-top: 12rpx; border-top: 1rpx solid var(--mahjong-line); }
+.title { color: var(--mahjong-ink); font-size: 27rpx; font-weight: 800; }
+.trend-caption { color: var(--mahjong-muted); font-size: 22rpx; }
+.trend-rail { display: flex; align-items: stretch; gap: 6rpx; height: 158rpx; margin-top: 16rpx; padding-top: 14rpx; border-top: 1rpx solid var(--mahjong-line); }
 .line { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: flex-end; min-width: 0; gap: 5rpx; }
-.trend-bar-wrap { display: flex; align-items: flex-end; justify-content: center; width: 100%; height: 88rpx; }
-.trend-bar { width: 18rpx; max-height: 88rpx; min-height: 6rpx; border-radius: 9rpx 9rpx 3rpx 3rpx; transform-origin: bottom center; animation: bar-grow .45s cubic-bezier(.16, 1, .3, 1) var(--bar-delay, 0ms) both; }
-.positive .trend-bar { background: linear-gradient(180deg, #2C8560, var(--mahjong-felt)); }
-.negative .trend-bar { background: linear-gradient(180deg, #D26559, var(--mahjong-cinnabar)); }
-.score { max-width: 100%; overflow: hidden; color: var(--mahjong-ink); font-size: 18rpx; font-weight: 700; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
-.round-label { color: var(--mahjong-muted); font-size: 17rpx; font-variant-numeric: tabular-nums; }
-.muted { color: var(--mahjong-muted); }
+.trend-bar-wrap { display: flex; align-items: flex-end; justify-content: center; width: 100%; height: 92rpx; }
+.trend-bar { width: 20rpx; max-height: 92rpx; min-height: 8rpx; border-radius: 10rpx 10rpx 3rpx 3rpx; transform-origin: bottom center; animation: bar-grow .45s cubic-bezier(.16, 1, .3, 1) var(--bar-delay, 0ms) both; }
+.positive .trend-bar { background: linear-gradient(180deg, #217D5B, var(--jade-brand)); }
+.negative .trend-bar { background: linear-gradient(180deg, #CF5B4F, var(--mahjong-cinnabar)); }
+.score { max-width: 100%; overflow: hidden; color: var(--mahjong-ink); font-size: 21rpx; font-weight: 700; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.round-label { color: var(--mahjong-muted); font-size: 20rpx; font-variant-numeric: tabular-nums; }
+.muted { display: block; margin-top: 12rpx; color: var(--mahjong-muted); font-size: 24rpx; }
 @keyframes bar-grow { from { opacity: .25; transform: scaleY(.08); } to { opacity: 1; transform: scaleY(1); } }
 @media (prefers-reduced-motion: reduce) { .trend-bar { animation: none; } }
 </style>

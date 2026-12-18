@@ -94,38 +94,46 @@ function resumeRoom() { if (currentRoom.value) navigate(`/pages/rooms/lobby?room
 </script>
 
 <style scoped>
-.page { box-sizing: border-box; min-height: 100vh; max-width: 960rpx; margin: 0 auto; padding: 42rpx 28rpx 176rpx; background: linear-gradient(180deg, #F5F8EF 0, var(--mahjong-mist) 540rpx); }
+.page { box-sizing: border-box; min-height: 100vh; max-width: 960rpx; margin: 0 auto; padding: 42rpx 28rpx 176rpx; background: var(--mahjong-bg); }
 .intro { margin-bottom: 28rpx; }
-.eyebrow { display: block; margin-bottom: 12rpx; color: #39775B; font-size: 24rpx; font-weight: 800; letter-spacing: 2rpx; }
-.heading { display: block; color: var(--mahjong-felt); font-size: 48rpx; font-weight: 800; line-height: 1.25; letter-spacing: -0.02em; }
-.subheading { display: block; margin-top: 12rpx; color: var(--mahjong-muted); font-size: 28rpx; line-height: 1.5; }
-.hero { position: relative; height: 530rpx; overflow: hidden; border-radius: 28rpx; background: var(--mahjong-felt); box-shadow: 0 22rpx 48rpx rgba(17, 67, 46, .18); }
+.eyebrow { display: block; margin-bottom: 10rpx; color: var(--jade-brand); font-size: 22rpx; font-weight: 800; letter-spacing: 3rpx; }
+.heading { display: block; color: var(--mahjong-ink); font-family: var(--mahjong-serif); font-size: 50rpx; font-weight: 800; line-height: 1.22; letter-spacing: -0.02em; }
+.subheading { display: block; margin-top: 10rpx; color: var(--mahjong-muted); font-size: 27rpx; line-height: 1.5; }
+.hero { position: relative; height: 520rpx; overflow: hidden; border-radius: 28rpx; background: var(--jade-house); box-shadow: var(--mahjong-shadow-hero); }
 .hero-image { width: 100%; height: 100%; animation: hero-settle .72s cubic-bezier(.16, 1, .3, 1) both; }
-.hero-shade { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 34rpx; background: linear-gradient(0deg, rgba(7, 38, 28, .9), rgba(7, 38, 28, .08) 65%); }
-.hero-caption { color: #F2CD89; font-size: 25rpx; font-weight: 700; }
-.hero-title { margin-top: 9rpx; color: #fff; font-size: 40rpx; font-weight: 800; }
-.resume { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; min-height: 96rpx; margin-top: 22rpx; padding: 18rpx 24rpx; border: 1rpx solid #C0D8C3; border-radius: 20rpx; background: linear-gradient(155deg, #EAF4E8, #DCECDD); transition: transform .16s cubic-bezier(.16, 1, .3, 1), background .18s ease, box-shadow .18s ease; }
-.resume:active { transform: scale(.985); background: #CEE3D0; }
+.hero-shade { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 34rpx; border-radius: 28rpx; box-shadow: inset 0 0 0 1rpx rgba(242, 205, 137, .24); background: linear-gradient(0deg, rgba(11, 37, 27, .92) 0%, rgba(11, 37, 27, .28) 46%, rgba(11, 37, 27, .04) 72%); }
+.hero-caption { color: #F2CD89; font-size: 23rpx; font-weight: 800; letter-spacing: 2.5rpx; }
+.hero-title { margin-top: 8rpx; color: #FFFDF9; font-family: var(--mahjong-serif); font-size: 40rpx; font-weight: 800; letter-spacing: -0.01em; }
+.resume { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; min-height: 98rpx; margin-top: 24rpx; padding: 20rpx 26rpx; border: 1.5rpx solid #BFD3C6; border-radius: 24rpx; background: var(--mahjong-surface); box-shadow: var(--mahjong-shadow); transition: transform .16s cubic-bezier(.16, 1, .3, 1), background .18s ease, border-color .18s ease, box-shadow .18s ease; }
+.resume:active { transform: scale(.985); background: var(--mahjong-ceramic); }
 .resume-title-row { display: flex; align-items: center; gap: 10rpx; }
-.live-dot { width: 14rpx; height: 14rpx; border-radius: 50%; background: #229362; box-shadow: 0 0 0 0 rgba(34, 147, 98, .48); animation: beacon-pulse 2s ease-out infinite; }
-.resume-label, .resume-code { display: block; }.resume-label { color: var(--mahjong-muted); font-size: 24rpx; }.resume-code { margin-top: 4rpx; color: var(--mahjong-felt); font-size: 30rpx; font-weight: 800; letter-spacing: 2rpx; font-variant-numeric: tabular-nums; }.resume-action { color: var(--mahjong-felt); font-size: 25rpx; font-weight: 800; transition: transform .18s cubic-bezier(.16, 1, .3, 1); }
+.live-dot { width: 14rpx; height: 14rpx; border-radius: 50%; background: var(--jade-action); box-shadow: 0 0 0 0 rgba(29, 110, 80, .48); animation: beacon-pulse 2s ease-out infinite; }
+.resume-label, .resume-code { display: block; }
+.resume-label { color: var(--mahjong-muted); font-size: 23rpx; font-weight: 600; }
+.resume-code { margin-top: 4rpx; color: var(--jade-brand); font-size: 32rpx; font-weight: 900; letter-spacing: 2.5rpx; font-variant-numeric: tabular-nums; }
+.resume-action { padding: 8rpx 18rpx; border-radius: 999rpx; background: var(--jade-wash); color: var(--jade-brand); font-size: 24rpx; font-weight: 800; transition: transform .18s cubic-bezier(.16, 1, .3, 1); }
 .resume:hover .resume-action, .resume:active .resume-action { transform: translateX(4rpx); }
-.actions { display: flex; gap: 16rpx; margin-top: 28rpx; }.actions button { flex: 1; min-width: 0; min-height: 96rpx; margin: 0; font-size: 29rpx; font-weight: 800; }.join-button { color: var(--mahjong-felt); border-color: #B5CFC0; background: var(--mahjong-ivory); }.join-button:active { background: var(--mahjong-soft); }
-.table-note { display: flex; align-items: center; gap: 14rpx; margin-top: 28rpx; color: var(--mahjong-muted); font-size: 26rpx; line-height: 1.5; }.note-mark { display: flex; flex: none; align-items: center; justify-content: center; width: 48rpx; height: 48rpx; border-radius: 50%; color: var(--mahjong-felt); background: #DDE9D9; font-weight: 800; }.message { display: block; margin-top: 22rpx; padding: 14rpx 18rpx; border-radius: 14rpx; background: #FDEEEC; border: 1rpx solid rgba(185, 77, 66, .28); color: var(--mahjong-danger); font-size: 26rpx; }
-.invites-box { margin-top: 22rpx; padding: 20rpx 22rpx; border-radius: 22rpx; border: 1rpx solid #D5C091; background: linear-gradient(155deg, #FFFDF5, #F7F1E0); box-shadow: 0 10rpx 24rpx rgba(138, 98, 30, .1); }
+.actions { display: flex; gap: 16rpx; margin-top: 28rpx; }
+.actions button { flex: 1; min-width: 0; min-height: 96rpx; margin: 0; font-size: 29rpx; font-weight: 800; }
+.join-button { color: var(--jade-brand); border-color: #C4CBBF; background: var(--mahjong-surface); box-shadow: var(--mahjong-shadow); }
+.join-button:active { background: var(--mahjong-ceramic); }
+.table-note { display: flex; align-items: center; gap: 16rpx; margin-top: 26rpx; padding: 18rpx 22rpx; border-radius: 20rpx; background: var(--mahjong-ceramic); color: var(--mahjong-muted); font-size: 25rpx; line-height: 1.5; }
+.note-mark { display: flex; flex: none; align-items: center; justify-content: center; width: 48rpx; height: 48rpx; border-radius: 50%; color: var(--jade-brand); background: var(--mahjong-surface); border: 1rpx solid var(--mahjong-line); font-weight: 800; font-family: var(--mahjong-serif); }
+.message { display: block; margin-top: 22rpx; padding: 14rpx 20rpx; border-radius: 16rpx; background: var(--mahjong-danger-wash); border: 1rpx solid rgba(184, 66, 55, .28); color: var(--mahjong-danger); font-size: 25rpx; }
+.invites-box { margin-top: 24rpx; padding: 22rpx 24rpx; border-radius: 24rpx; border: 1.5rpx solid var(--mahjong-gold-line); background: var(--mahjong-gold-soft); box-shadow: 0 8rpx 22rpx rgba(138, 98, 30, .09); }
 .invites-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12rpx; }
-.invites-title { color: var(--mahjong-felt); font-size: 26rpx; font-weight: 800; }
-.invites-count { padding: 3rpx 12rpx; border-radius: 999rpx; background: #E9D7A9; color: #5C3D0E; font-size: 20rpx; font-weight: 800; }
-.invite-item { display: flex; align-items: center; justify-content: space-between; gap: 14rpx; padding: 12rpx 0; border-top: 1rpx solid rgba(180, 152, 96, .24); }
+.invites-title { color: var(--jade-house); font-size: 27rpx; font-weight: 800; }
+.invites-count { padding: 4rpx 14rpx; border-radius: 999rpx; background: #EFE0BE; color: #63410B; font-size: 22rpx; font-weight: 800; font-variant-numeric: tabular-nums; }
+.invite-item { display: flex; align-items: center; justify-content: space-between; gap: 14rpx; padding: 14rpx 0; border-top: 1rpx solid rgba(180, 152, 96, .24); }
 .invite-copy { flex: 1; min-width: 0; }
 .invite-from, .invite-meta { display: block; }
 .invite-from { color: var(--mahjong-ink); font-size: 26rpx; font-weight: 800; }
-.invite-meta { margin-top: 4rpx; color: var(--mahjong-muted); font-size: 22rpx; }
+.invite-meta { margin-top: 4rpx; color: var(--mahjong-muted); font-size: 22rpx; font-variant-numeric: tabular-nums; }
 .invite-actions { display: flex; gap: 10rpx; flex: none; }
-.invite-accept { margin: 0; padding: 0 18rpx; min-height: 60rpx; line-height: 60rpx; border-radius: 999rpx; background: var(--mahjong-felt); color: #FFF8EC; font-size: 22rpx; font-weight: 800; }
-.invite-decline { margin: 0; padding: 0 16rpx; min-height: 60rpx; line-height: 60rpx; border-radius: 999rpx; background: transparent; border: 1rpx solid #C8D3CA; color: var(--mahjong-muted); font-size: 22rpx; }
-button:focus-visible, .resume:focus-visible { outline: 3px solid #E7B86B; outline-offset: 3px; }
+.invite-accept { margin: 0; padding: 0 20rpx; min-height: 62rpx; line-height: 62rpx; border-radius: 999rpx; background: var(--jade-action); border-color: var(--jade-action); color: #FFFDF9; font-size: 23rpx; font-weight: 800; }
+.invite-decline { margin: 0; padding: 0 18rpx; min-height: 62rpx; line-height: 62rpx; border-radius: 999rpx; background: var(--mahjong-surface); border: 1rpx solid #D5CEBE; color: var(--mahjong-muted); font-size: 23rpx; }
+button:focus-visible, .resume:focus-visible { outline: 3px solid var(--mahjong-gold); outline-offset: 3px; }
 @keyframes hero-settle { from { transform: scale(1.04); opacity: .92; } to { transform: scale(1); opacity: 1; } }
-@keyframes beacon-pulse { 0% { box-shadow: 0 0 0 0 rgba(34, 147, 98, .5); } 70% { box-shadow: 0 0 0 12rpx rgba(34, 147, 98, 0); } 100% { box-shadow: 0 0 0 0 rgba(34, 147, 98, 0); } }
+@keyframes beacon-pulse { 0% { box-shadow: 0 0 0 0 rgba(29, 110, 80, .5); } 70% { box-shadow: 0 0 0 12rpx rgba(29, 110, 80, 0); } 100% { box-shadow: 0 0 0 0 rgba(29, 110, 80, 0); } }
 @media (prefers-reduced-motion: reduce) { .resume, .resume-action { transition: none; } .hero-image, .live-dot { animation: none; } }
 </style>

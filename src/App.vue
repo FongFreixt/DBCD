@@ -67,28 +67,45 @@ export default {
 
 <style>
 :root {
-  --mahjong-mist: #EDF3EC;
-  --mahjong-felt: #195D43;
-  --mahjong-bamboo: #91A96E;
-  --mahjong-ivory: #FFFCF5;
-  --mahjong-ink: #23372D;
-  --mahjong-cinnabar: #B94D42;
-  --mahjong-gold: #E7B86B;
+  /* Four-tier Jade Brand Ladder (Starbucks-inspired) */
+  --jade-house: #123B2B;
+  --mahjong-felt: #175940;
+  --jade-brand: var(--mahjong-felt);
+  --jade-action: #1D6E50;
+  --jade-action-dark: #124834;
+  --jade-wash: #E3EFE8;
+
+  /* Warm Tea-House Parchment Surfaces (Oura & Claude-inspired) */
+  --mahjong-mist: #F4F1EA;
+  --mahjong-ceramic: #ECE7DC;
+  --mahjong-ivory: #FFFDF9;
+  --mahjong-input-bg: #F7F4EE;
+  --mahjong-bamboo: #8EA86C;
+  --mahjong-ink: #1E2B24;
+  --mahjong-cinnabar: #B84237;
+  --mahjong-gold: #C8963E;
+  --mahjong-gold-soft: #FBF5E8;
+  --mahjong-gold-line: #DFC896;
+
+  /* Semantic Aliases */
   --mahjong-bg: var(--mahjong-mist);
-  --mahjong-primary: var(--mahjong-felt);
-  --mahjong-primary-dark: #124632;
+  --mahjong-primary: var(--jade-action);
+  --mahjong-primary-dark: var(--jade-action-dark);
   --mahjong-surface: var(--mahjong-ivory);
   --mahjong-text: var(--mahjong-ink);
-  --mahjong-muted: #5C6F63;
-  --mahjong-line: #D8E2D7;
-  --mahjong-soft: #E5EEE2;
+  --mahjong-muted: #5F6E65;
+  --mahjong-line: #E2DCCF;
+  --mahjong-soft: var(--jade-wash);
   --mahjong-danger: var(--mahjong-cinnabar);
-  --mahjong-shadow: 0 10rpx 26rpx rgba(27, 62, 45, 0.08);
+  --mahjong-danger-wash: #FDF0EE;
+  --mahjong-shadow: 0 1rpx 2rpx rgba(24, 39, 30, 0.06), 0 8rpx 24rpx rgba(24, 39, 30, 0.06);
+  --mahjong-shadow-hero: 0 18rpx 40rpx rgba(16, 53, 38, 0.18);
+  --mahjong-serif: 'Songti SC', 'Noto Serif SC', 'STSong', Georgia, serif;
   --mahjong-ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 ::selection {
-  background: rgba(25, 93, 67, 0.18);
+  background: rgba(29, 110, 80, 0.16);
   color: var(--mahjong-ink);
 }
 
@@ -96,7 +113,7 @@ page {
   min-height: 100%;
   background: var(--mahjong-bg);
   color: var(--mahjong-text);
-  caret-color: var(--mahjong-felt);
+  caret-color: var(--jade-action);
   font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
@@ -112,31 +129,33 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 84rpx;
-  padding: 0 28rpx;
+  min-height: 86rpx;
+  padding: 0 32rpx;
   color: var(--mahjong-text);
   background: var(--mahjong-surface);
-  border: 1rpx solid var(--mahjong-line);
-  border-radius: 18rpx;
+  border: 1.5rpx solid #D4CEC0;
+  border-radius: 999rpx;
   font-size: 28rpx;
-  line-height: 1.35;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
   text-align: center;
-  transition: transform 0.14s var(--mahjong-ease), background 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease, opacity 0.18s ease;
+  transition: transform 0.15s var(--mahjong-ease), background 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease, opacity 0.18s ease;
 }
 
 button::after { border: 0; }
-button:active:not([disabled]) { transform: scale(0.975); }
+button:active:not([disabled]) { transform: scale(0.965); }
 button[type="primary"] {
-  color: #fff;
-  background: linear-gradient(155deg, #217353, var(--mahjong-primary));
-  border-color: var(--mahjong-primary);
-  box-shadow: 0 8rpx 20rpx rgba(25, 93, 67, 0.22);
+  color: #FFFDF9;
+  background: linear-gradient(160deg, #217D5B, var(--jade-action));
+  border-color: var(--jade-action);
+  box-shadow: 0 8rpx 20rpx rgba(18, 59, 43, 0.20), inset 0 1rpx 0 rgba(255, 252, 240, 0.22);
 }
 button[type="primary"]::before {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(115deg, transparent 28%, rgba(255, 250, 232, 0.28) 50%, transparent 72%);
+  background: linear-gradient(115deg, transparent 28%, rgba(255, 250, 232, 0.24) 50%, transparent 72%);
   transform: translateX(-135%);
   transition: transform 0.55s var(--mahjong-ease);
   pointer-events: none;
@@ -145,21 +164,22 @@ button[type="primary"]:hover:not([disabled])::before,
 button[type="primary"]:active:not([disabled])::before {
   transform: translateX(135%);
 }
-button[disabled] { color: #96A39B; background: #E7ECE7; border-color: #E7ECE7; box-shadow: none; }
+button[disabled] { color: #9A988E; background: #EAE6DC; border-color: #E3DED2; box-shadow: none; }
 input {
   color: var(--mahjong-text);
-  caret-color: var(--mahjong-felt);
+  caret-color: var(--jade-action);
   transition: border-color 0.18s ease, box-shadow 0.2s ease, background 0.18s ease;
 }
 input:focus {
-  border-color: var(--mahjong-felt);
+  border-color: var(--jade-action);
   background: #FFFFFF;
-  box-shadow: 0 0 0 4rpx rgba(25, 93, 67, 0.12);
+  box-shadow: 0 0 0 5rpx rgba(29, 110, 80, 0.13);
 }
 
 button[type="primary"]:active:not([disabled]) {
-  background: var(--mahjong-primary-dark);
-  box-shadow: 0 4rpx 12rpx rgba(18, 70, 50, 0.24);
+  background: var(--jade-action-dark);
+  border-color: var(--jade-action-dark);
+  box-shadow: 0 3rpx 10rpx rgba(18, 59, 43, 0.22);
 }
 
 @media (prefers-reduced-motion: reduce) {
